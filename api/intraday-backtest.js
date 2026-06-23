@@ -1,7 +1,9 @@
 // api/intraday-backtest.js — Historical intraday strategy backtest
 //
 // Strategy: same rules as live scanner, driven by user's intraday-rules config
-// Data: 60 days of 5-min OHLC + 90 days daily OHLC (Yahoo Finance)
+// Data: 60 days of 5-min OHLC + 100+ days daily OHLC.
+// Source: Angel One SmartAPI if angelKey/angelClient given (auth'd once per
+// request), per-symbol falls back to Yahoo Finance on Angel failure.
 //
 // POST {
 //   symbols: [],
@@ -10,10 +12,12 @@
 //   requireVol, volMult,
 //   requireTime, timeStart, timeEnd,   (minutes since midnight IST)
 //   requireGap, gapDown, gapUp,
+//   angelKey, angelClient,             (optional — Angel One SmartAPI creds)
 // }
-// Returns { trades: [...], stats: {...} }
+// Returns { trades: [...], stats: {...}, dataSource, angelError }
 
 const https = require('https');
+const angel = require('./_angel');
 
 function httpsGet(url) {
   return new Promise((resolve, reject) => {
@@ -175,6 +179,39 @@ async function fetch5Min(sym) {
   return {rows, name};
 }
 
+// ── Angel One: daily OHLC ──────────────────────────────────
+function angelTsToSec(iso) { return Math.floor(new Date(iso).getTime() / 1000); }
+
+async function fetchDailyAngel(sym, jwt, angelKey) {
+  try {
+    const from = angel.istStr(angel.daysAgoIST(110), '09:15');
+    const to   = angel.istNowStr();
+    const raw  = await angel.fetchCandles(sym, 'ONE_DAY', from, to, jwt, angelKey);
+    const rows = raw.map(r => ({
+      date: istDateStr(angelTsToSec(r[0])),
+      close: r[4], high: r[2], low: r[3], volume: r[5] ?? 0
+    })).filter(r => r.close != null);
+    return rows.length >= 20 ? rows : null;
+  } catch(e) { return null; }
+}
+
+// ── Angel One: 5-min OHLC (last ~60 days) ──────────────────
+async function fetch5MinAngel(sym, jwt, angelKey) {
+  try {
+    const from = angel.istStr(angel.daysAgoIST(60), '09:15');
+    const to   = angel.istNowStr();
+    const raw  = await angel.fetchCandles(sym, 'FIVE_MINUTE', from, to, jwt, angelKey);
+    const rows = raw.map(r => {
+      const tsSec = angelTsToSec(r[0]);
+      return {
+        ts: tsSec, date: istDateStr(tsSec), time: istTimeStr(tsSec), minsIST: istMins(tsSec),
+        open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] ?? 0
+      };
+    }).filter(r => r.close != null && r.high != null && r.low != null);
+    return rows.length >= 15 ? { rows, name: sym } : null;
+  } catch(e) { return null; }
+}
+
 // ── Simulate one trading day ──────────────────────────────
 function simulateDay(candles, prevClose, avgDailyVol, cfg) {
   if(!candles.length) return null;
@@ -299,9 +336,22 @@ function simulateDay(candles, prevClose, avgDailyVol, cfg) {
 }
 
 // ── Process one symbol ────────────────────────────────────
-async function backtestSymbol(sym, cfg) {
-  const [dailyRows, fiveMinData] = await Promise.all([fetchDaily(sym), fetch5Min(sym)]);
-  if(!dailyRows||!fiveMinData) return [];
+async function backtestSymbol(sym, cfg, jwt, angelKey) {
+  let dailyRows = null, fiveMinData = null, source = 'yahoo';
+
+  if (jwt && angelKey) {
+    const [d, f] = await Promise.all([
+      fetchDailyAngel(sym, jwt, angelKey),
+      fetch5MinAngel(sym, jwt, angelKey),
+    ]);
+    if (d && f) { dailyRows = d; fiveMinData = f; source = 'angel'; }
+  }
+
+  if (!dailyRows || !fiveMinData) {
+    const [d, f] = await Promise.all([fetchDaily(sym), fetch5Min(sym)]);
+    if (!d || !f) return [];
+    dailyRows = d; fiveMinData = f; source = 'yahoo';
+  }
 
   const {rows: fiveRows, name} = fiveMinData;
 
@@ -350,7 +400,7 @@ async function backtestSymbol(sym, cfg) {
     if(!result||result.skipped) continue;
 
     trades.push({
-      sym, name, date,
+      sym, name, date, source,
       ...result,
     });
   }
@@ -387,12 +437,25 @@ module.exports = async (req, res) => {
     gapUp:        parseFloat(body?.gapUp)    ??  3,
   };
 
+  // ── Angel One (optional — Yahoo fallback) ───────────────
+  const angelKey    = (body?.angelKey    || '').trim();
+  const angelClient = (body?.angelClient || '').trim();
+  let jwt = null, angelError = null;
+  if (angelKey && angelClient) {
+    try { jwt = await angel.authenticate(angelKey, angelClient); }
+    catch (e) { angelError = e.message; }
+  }
+
   const allTrades = [];
-  // Process 4 symbols in parallel (each needs 2 Yahoo calls)
-  for(let i=0;i<symbols.length;i+=4){
-    const batch=symbols.slice(i,i+4);
-    const results=await Promise.all(batch.map(sym=>backtestSymbol(sym,cfg).catch(()=>[])));
+  // Angel mode: throttle to 2 symbols/batch (4 concurrent Angel calls) with a
+  // pause between batches to respect Angel's ~3 req/sec historical-data limit.
+  // Yahoo-only mode: keep the original 4-symbols-in-parallel (2 Yahoo calls each).
+  const batchSize = jwt ? 2 : 4;
+  for(let i=0;i<symbols.length;i+=batchSize){
+    const batch=symbols.slice(i,i+batchSize);
+    const results=await Promise.all(batch.map(sym=>backtestSymbol(sym,cfg,jwt,angelKey).catch(()=>[])));
     for(const t of results) allTrades.push(...t);
+    if (jwt && i+batchSize<symbols.length) await new Promise(r=>setTimeout(r,1100));
   }
 
   // Aggregate stats
@@ -434,5 +497,7 @@ module.exports = async (req, res) => {
       bySym: Object.values(bySym).sort((a,b)=>b.totalPnl-a.totalPnl),
     },
     cfg,
+    dataSource: jwt ? 'angel' : 'yahoo',
+    angelError,
   });
 };

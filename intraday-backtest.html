@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script>(function(){var t=localStorage.getItem('gc_theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+<script>/* auth guard */(function(){var t=localStorage.getItem('gc_auth'),e=+(localStorage.getItem('gc_auth_exp')||0);if(!t||Date.now()>=e){location.replace('/login.html');return;}addEventListener('DOMContentLoaded',function(){var b=document.querySelector('.sb-bottom');if(b){var x=document.createElement('button');x.className='sb-toggle';x.title='Logout';x.textContent='⎋ Logout';x.onclick=function(){localStorage.removeItem('gc_auth');localStorage.removeItem('gc_auth_exp');localStorage.removeItem('gc_auth_user');location.replace('/login.html');};b.appendChild(x);}});})();</script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 :root{
@@ -274,6 +275,7 @@ body.sb-collapsed .main{margin-left:52px!important;}
     <div class="universe-note" id="universeNote">
       Loading universe from today's session…
     </div>
+    <div id="srcNote" style="font-size:11.5px;font-weight:700;margin-top:8px;color:var(--txt3)"></div>
   </div>
 
   <!-- Progress -->
@@ -488,10 +490,23 @@ function chunk(arr,n){const o=[];for(let i=0;i<arr.length;i+=n)o.push(arr.slice(
 const EXIT_LABELS={'target':'Target ✓','sl':'Stop-Loss','vwap_breach':'VWAP breach','ema_cross':'EMA cross','time_exit':'Time exit'};
 const EXIT_CLS={'target':'target','sl':'sl','vwap_breach':'vwap','ema_cross':'ema','time_exit':'time'};
 
+// ── Angel One (reuses creds saved on the Intraday Scanner page) ──
+const AO = {
+  apiKey:   localStorage.getItem('gc_angel_key')   || '',
+  clientId: localStorage.getItem('gc_angel_client') || ''
+};
+function updateSrcNote(source, err){
+  const el = document.getElementById('srcNote');
+  if(!el) return;
+  if(source==='angel'){ el.textContent='⚡ Angel One — real-time data'; el.style.color='var(--green)'; }
+  else if(err){ el.textContent='⚠ Angel One failed ('+err+') — using Yahoo'; el.style.color='var(--red)'; }
+  else { el.textContent='Yahoo Finance data'; el.style.color='var(--txt3)'; }
+}
+
 // ── Main runner ───────────────────────
 async function startBacktest(){
   if(!universe.length)return;
-  const cfg = { ...activeRules }; // send full rule set to API
+  const cfg = { ...activeRules, angelKey:AO.apiKey||undefined, angelClient:AO.clientId||undefined }; // send full rule set to API
   const btn=document.getElementById('runBtn');
   btn.disabled=true;
   btn.innerHTML=`<div class="spinner"></div> Running…`;
@@ -523,6 +538,7 @@ async function startBacktest(){
         renderAll();
         ['summaryGrid','tableSection','eqBar','exitGrid'].forEach(id=>document.getElementById(id).style.display='');
       }
+      if(j.dataSource)updateSrcNote(j.dataSource,j.angelError);
     }catch(e){}
 
     done+=batches[b].length;
@@ -689,6 +705,12 @@ function setView(v){
 loadRules();
 renderRulesPanel();
 initNote();
+(function(){
+  const el=document.getElementById('srcNote');
+  if(el) el.textContent = (AO.apiKey&&AO.clientId)
+    ? '⚡ Angel One configured — will use real-time data (Yahoo fallback on failure)'
+    : 'Using Yahoo Finance (configure Angel One on the Intraday Scanner page for real-time data)';
+})();
 </script>
 
 
