@@ -207,7 +207,7 @@ fun CrossCard(r: GoldenResult, onClick: () -> Unit) {
                 MetricChip("200D", Fmt.priceShort(r.sma200))
                 MetricChip(
                     "Crossed",
-                    when (val d = r.daysSince) { null -> "—"; 0 -> "today"; 1 -> "1 day ago"; else -> "$d days ago" },
+                    when (val d = r.daysSince) { null -> "—"; 0 -> "today"; else -> "${d}d ago" },
                 )
             }
         }

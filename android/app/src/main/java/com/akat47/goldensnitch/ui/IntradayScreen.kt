@@ -299,7 +299,7 @@ private fun StateBadge(s: IntradaySignal) {
     when (s.entryState) {
         "TRIGGER" -> Pill(
             "⚡ ${s.tradeSignal ?: "TRIGGER"} NOW",
-            androidx.compose.ui.graphics.Color.White,
+            MaterialTheme.colorScheme.surface,
             if (s.isBull) gs.up else gs.down,
         )
         "WAITING_ENTRY" -> Pill("⏳ Pullback", gs.gold, gs.goldContainer)
