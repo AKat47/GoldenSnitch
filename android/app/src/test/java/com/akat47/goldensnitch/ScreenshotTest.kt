@@ -69,7 +69,7 @@ class ScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w400dp-h860dp-xxhdpi-night")
+    @Config(qualifiers = "w400dp-h860dp-night-xxhdpi")
     fun intradayDark() = shot("2-intraday-dark") {
         AppScaffold(Tab.INTRADAY, unread = 0, onTab = {}) { p ->
             IntradayScreen(

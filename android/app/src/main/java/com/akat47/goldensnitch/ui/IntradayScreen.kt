@@ -212,7 +212,7 @@ private fun UniverseCard(universe: UniverseCache?, onBuild: () -> Unit, onScan: 
                     Column(Modifier.weight(1f)) {
                         Text("${universe.stocks.size} stocks in today's universe", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Built ${Ist.hhmm(universe.builtAtMs)} from ${universe.checked} NSE stocks",
+                            "Built ${Ist.hhmm(universe.builtAtMs)} from ${Fmt.num(universe.checked.toDouble(), 0)} NSE stocks",
                             style = MaterialTheme.typography.bodySmall,
                             color = gs.muted,
                         )

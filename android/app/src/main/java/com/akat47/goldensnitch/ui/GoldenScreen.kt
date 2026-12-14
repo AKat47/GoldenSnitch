@@ -169,44 +169,46 @@ fun CrossCard(r: GoldenResult, onClick: () -> Unit) {
     val tone = if (r.isGolden) gs.gold else gs.down
     val toneBg = if (r.isGolden) gs.goldContainer else gs.downContainer
     GsCard(onClick = onClick) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(toneBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (r.isGolden) "✦" else "✕", color = tone, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                    if (r.isFresh) {
-                        Spacer(Modifier.width(6.dp))
-                        Pill(if (r.daysSince == 0) "TODAY" else "${r.daysSince}d ago", tone, toneBg)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(toneBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (r.isGolden) "✦" else "✕", color = tone, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(r.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        if (r.isFresh) {
+                            Spacer(Modifier.width(6.dp))
+                            Pill(if (r.daysSince == 0) "TODAY" else "${r.daysSince}d ago", tone, toneBg)
+                        }
+                    }
+                    Text(r.name, style = MaterialTheme.typography.bodySmall, color = gs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(Fmt.price(r.ltp), style = MaterialTheme.typography.titleSmall.merge(Numbers))
+                    val p = r.pctSince
+                    if (p != null) {
+                        Text(
+                            Fmt.pct(p, 1) + " since",
+                            style = MaterialTheme.typography.labelMedium.merge(Numbers),
+                            color = if (p >= 0) gs.up else gs.down,
+                        )
                     }
                 }
-                Text(r.name, style = MaterialTheme.typography.bodySmall, color = gs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "${Fmt.priceShort(r.ltp)} · 50D ${Fmt.priceShort(r.sma50)} · 200D ${Fmt.priceShort(r.sma200)}",
-                    style = MaterialTheme.typography.labelMedium.merge(Numbers),
-                    color = gs.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
-            Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                val p = r.pctSince
-                if (p != null) {
-                    Text(
-                        Fmt.pct(p, 1), style = MaterialTheme.typography.titleMedium.merge(Numbers),
-                        color = if (p >= 0) gs.up else gs.down,
-                    )
-                    Text("${r.daysSince ?: "—"}d in cross", style = MaterialTheme.typography.labelSmall, color = gs.muted)
-                } else {
-                    Text("No cross", style = MaterialTheme.typography.labelMedium, color = gs.muted)
-                }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricChip("50D", Fmt.priceShort(r.sma50))
+                MetricChip("200D", Fmt.priceShort(r.sma200))
+                MetricChip(
+                    "Crossed",
+                    when (val d = r.daysSince) { null -> "—"; 0 -> "today"; 1 -> "1 day ago"; else -> "$d days ago" },
+                )
             }
         }
     }

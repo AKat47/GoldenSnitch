@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.akat47.goldensnitch.Fmt
 import com.akat47.goldensnitch.JobState
 
 /** The standard white card used for every list item. */
@@ -160,15 +161,20 @@ fun JobCard(job: JobState, foundLabel: String, onCancel: () -> Unit) {
                 LinearProgressIndicator(
                     progress = { p.done.toFloat() / p.total },
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    drawStopIndicator = {},
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "${p.done} / ${p.total} · ${p.found} $foundLabel",
+                    "${Fmt.num(p.done.toDouble(), 0)} / ${Fmt.num(p.total.toDouble(), 0)} · ${p.found} $foundLabel",
                     style = MaterialTheme.typography.bodySmall.merge(Numbers),
                     color = LocalGs.current.muted,
                 )
             } else {
-                LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
+                LinearProgressIndicator(
+                    Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                )
             }
         }
     }

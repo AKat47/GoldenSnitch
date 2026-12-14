@@ -23,7 +23,7 @@ class StockList(private val context: Context) {
         val fresh = cached.exists() && System.currentTimeMillis() - cached.lastModified() < 7 * 86_400_000L
         if (fresh) parseNse(cached.readText()).takeIf { it.size > 100 }?.let { return@withContext it }
 
-        val downloaded = runCatching { download() }.getOrNull()
+        val downloaded = runCatching { downloadNse() }.getOrNull()
         if (downloaded != null) {
             val parsed = parseNse(downloaded)
             if (parsed.size > 100) {
@@ -38,22 +38,6 @@ class StockList(private val context: Context) {
     /** True when the list in use is the full NSE file rather than the bundled fallback. */
     fun hasFullList(): Boolean = cacheFile.exists()
 
-    private fun download(): String {
-        val conn = URL("https://archives.nseindia.com/content/equities/EQUITY_L.csv")
-            .openConnection() as HttpURLConnection
-        try {
-            conn.connectTimeout = 12_000
-            conn.readTimeout = 20_000
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14)")
-            conn.setRequestProperty("Accept", "text/csv,text/plain,*/*")
-            conn.setRequestProperty("Referer", "https://www.nseindia.com")
-            if (conn.responseCode != 200) error("NSE ${conn.responseCode}")
-            return conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
     private fun bundled(): List<StockRef> =
         context.assets.open("nse_stocks.csv").bufferedReader().useLines { lines ->
             lines.drop(1).mapNotNull { line ->
@@ -63,6 +47,23 @@ class StockList(private val context: Context) {
         }
 
     companion object {
+        /** Downloads NSE's official list of listed equities. */
+        fun downloadNse(): String {
+            val conn = URL("https://archives.nseindia.com/content/equities/EQUITY_L.csv")
+                .openConnection() as HttpURLConnection
+            try {
+                conn.connectTimeout = 12_000
+                conn.readTimeout = 20_000
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14)")
+                conn.setRequestProperty("Accept", "text/csv,text/plain,*/*")
+                conn.setRequestProperty("Referer", "https://www.nseindia.com")
+                if (conn.responseCode != 200) error("NSE ${conn.responseCode}")
+                return conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
+        }
+
         /** EQUITY_L.csv: SYMBOL,NAME OF COMPANY, SERIES,… — keep EQ series only. */
         fun parseNse(csv: String): List<StockRef> =
             csv.lineSequence().drop(1).mapNotNull { line ->

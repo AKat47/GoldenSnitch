@@ -1,0 +1,83 @@
+package com.akat47.goldensnitch
+
+import com.akat47.goldensnitch.data.StockList
+import com.akat47.goldensnitch.data.Yahoo
+import com.akat47.goldensnitch.engine.GoldenCross
+import com.akat47.goldensnitch.engine.Intraday
+import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.engine.utcDateStr
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import java.io.File
+
+/**
+ * Runs the real data path (NSE list + Yahoo candles → engines) against live
+ * servers and writes a report to build/screenshots/live-report.txt, which CI
+ * publishes. Never fails the build: network access from CI is best-effort.
+ */
+class LiveDataTest {
+
+    private val tickers = listOf(
+        "RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN", "TATAMOTORS", "BHARTIARTL", "ITC", "LT",
+        "AXISBANK", "KOTAKBANK", "BAJFINANCE", "MARUTI", "SUNPHARMA", "TITAN", "ADANIENT", "ADANIPORTS", "WIPRO",
+        "HCLTECH", "TECHM", "NTPC", "ONGC", "COALINDIA", "TATASTEEL", "JSWSTEEL", "HINDALCO", "BEL", "HAL",
+        "IRCTC", "DLF", "TRENT", "TATAPOWER", "VEDL", "BANKBARODA", "PNB", "M&M", "BAJAJ-AUTO",
+    )
+
+    @Test
+    fun livePipelineReport() {
+        val out = StringBuilder()
+        fun log(s: String) { out.appendLine(s); println(s) }
+        val now = System.currentTimeMillis()
+        val today = Ist.dateStr(now)
+        log("Live run ${today} ${Ist.hhmm(now)} IST · market ${marketNow(now)}")
+
+        try {
+            val list = StockList.parseNse(StockList.downloadNse())
+            log("NSE EQUITY_L.csv: ${list.size} EQ stocks (first: ${list.firstOrNull()})")
+        } catch (e: Exception) {
+            log("NSE list: FAILED ${e.javaClass.simpleName}: ${e.message} → app uses bundled list")
+        }
+
+        try {
+            runBlocking {
+                val nifty = Yahoo.niftyToday()
+                val nChange = nifty?.let { Intraday.niftyChange(it.bars) }
+                log("NIFTY 5m: ${nifty?.bars?.size ?: "FAILED"} bars · change ${nChange?.let { Fmt.pct(it) }}")
+                var ok = 0; var qualified = 0; var golden = 0; var signals = 0
+                for (t in tickers) {
+                    val daily = Yahoo.daily(t, 420)
+                    val five = Yahoo.fiveMin(t)
+                    if (daily == null || five == null) { log("$t: fetch FAILED (daily=${daily != null}, 5m=${five != null})"); continue }
+                    ok++
+                    val completed = daily.bars.filter { Ist.dateStr(it.t * 1000) != today }
+                    val u = Intraday.qualify(t, daily.name, completed.takeLast(45))
+                    if (u != null) qualified++
+                    val g = GoldenCross.analyse(
+                        t, daily.name, DoubleArray(daily.bars.size) { daily.bars[it].close },
+                        daily.bars.map { utcDateStr(it.t) }, now,
+                    )
+                    if (g?.isGolden == true) golden++
+                    val s = Intraday.scanSymbol(
+                        t, daily.name, five.bars, u?.prevClose ?: completed.lastOrNull()?.close,
+                        u?.avgDailyVol?.toDouble(), nChange, now,
+                    )
+                    if (s != null) signals++
+                    val todayBars = five.bars.count { Ist.dateStr(it.t * 1000) == today }
+                    log(
+                        "$t (${daily.name}): daily ${daily.bars.size} · 5m ${five.bars.size} (today $todayBars) · " +
+                            "universe ${if (u != null) "✓ ATR ${u.atrPct}% ₹${u.avgTurnoverCr}Cr" else "✗"} · " +
+                            "cross ${g?.let { (if (it.isGolden) "golden" else "death") + " ${it.daysSince}d" } ?: "n/a"} · " +
+                            "signal ${s?.let { "${it.direction} ${it.score} ${it.entryState}" } ?: "-"}"
+                    )
+                }
+                log("Summary: $ok/${tickers.size} fetched · $qualified in universe · $golden golden · $signals signals")
+            }
+        } catch (e: Exception) {
+            log("Pipeline: FAILED ${e.javaClass.simpleName}: ${e.message}")
+        }
+
+        File("build/screenshots").mkdirs()
+        File("build/screenshots/live-report.txt").writeText(out.toString())
+    }
+}
