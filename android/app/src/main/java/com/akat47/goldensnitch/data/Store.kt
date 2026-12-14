@@ -1,0 +1,300 @@
+package com.akat47.goldensnitch.data
+
+import android.content.Context
+import com.akat47.goldensnitch.engine.CrossEvent
+import com.akat47.goldensnitch.engine.GoldenResult
+import com.akat47.goldensnitch.engine.IntradaySignal
+import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.engine.UniverseStock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class Settings(
+    val alertStrong: Boolean = true,
+    val alertTrigger: Boolean = true,
+    val alertGolden: Boolean = true,
+    val background: Boolean = true,
+    val autoScan: Boolean = true,
+)
+
+data class UniverseCache(val date: String, val builtAtMs: Long, val checked: Int, val stocks: List<UniverseStock>)
+
+data class IntradayScan(
+    val atMs: Long,
+    val niftyChange: Double?,
+    val scanned: Int,
+    val failed: Int,
+    val noTradeWindow: Boolean,
+    val signals: List<IntradaySignal>,
+)
+
+data class GoldenScan(
+    val atMs: Long,
+    val scanned: Int,
+    val failed: Int,
+    val results: List<GoldenResult>,
+)
+
+data class AlertItem(
+    val atMs: Long,
+    val kind: String,          // intraday | golden | test
+    val ticker: String?,
+    val title: String,
+    val body: String,
+)
+
+/**
+ * App-wide persistence: settings in SharedPreferences, scan results as JSON
+ * files. Exposed as StateFlows so the UI updates when the background worker
+ * finishes a scan while the app is open.
+ */
+class Store private constructor(private val context: Context) {
+
+    private val prefs = context.getSharedPreferences("goldensnitch", Context.MODE_PRIVATE)
+
+    private val _settings = MutableStateFlow(readSettings())
+    val settings: StateFlow<Settings> = _settings.asStateFlow()
+
+    private val _universe = MutableStateFlow(readFile("universe.json") { universeFrom(it) })
+    val universe: StateFlow<UniverseCache?> = _universe.asStateFlow()
+
+    private val _intraday = MutableStateFlow(readFile("intraday.json") { intradayFrom(it) })
+    val intraday: StateFlow<IntradayScan?> = _intraday.asStateFlow()
+
+    private val _golden = MutableStateFlow(readFile("golden.json") { goldenFrom(it) })
+    val golden: StateFlow<GoldenScan?> = _golden.asStateFlow()
+
+    private val _alerts = MutableStateFlow(readFile("alerts.json") { alertsFrom(it) } ?: emptyList())
+    val alerts: StateFlow<List<AlertItem>> = _alerts.asStateFlow()
+
+    // ── Settings ───────────────────────────────────────────
+    private fun readSettings() = Settings(
+        alertStrong = prefs.getBoolean("alertStrong", true),
+        alertTrigger = prefs.getBoolean("alertTrigger", true),
+        alertGolden = prefs.getBoolean("alertGolden", true),
+        background = prefs.getBoolean("background", true),
+        autoScan = prefs.getBoolean("autoScan", true),
+    )
+
+    fun updateSettings(transform: (Settings) -> Settings) {
+        val s = transform(_settings.value)
+        prefs.edit()
+            .putBoolean("alertStrong", s.alertStrong)
+            .putBoolean("alertTrigger", s.alertTrigger)
+            .putBoolean("alertGolden", s.alertGolden)
+            .putBoolean("background", s.background)
+            .putBoolean("autoScan", s.autoScan)
+            .apply()
+        _settings.value = s
+    }
+
+    // ── Caches ─────────────────────────────────────────────
+    /** Today's universe, or null if it was built on an earlier day. */
+    fun universeForToday(nowMs: Long = System.currentTimeMillis()): UniverseCache? =
+        _universe.value?.takeIf { it.date == Ist.dateStr(nowMs) && it.stocks.isNotEmpty() }
+
+    fun saveUniverse(u: UniverseCache) {
+        writeFile("universe.json", universeJson(u))
+        _universe.value = u
+    }
+
+    fun saveIntraday(s: IntradayScan) {
+        writeFile("intraday.json", intradayJson(s))
+        _intraday.value = s
+    }
+
+    fun saveGolden(s: GoldenScan) {
+        writeFile("golden.json", goldenJson(s))
+        _golden.value = s
+    }
+
+    fun addAlerts(items: List<AlertItem>) {
+        if (items.isEmpty()) return
+        val all = (items + _alerts.value).take(150)
+        writeFile("alerts.json", JSONArray().apply { all.forEach { put(alertJson(it)) } })
+        _alerts.value = all
+    }
+
+    fun clearAlerts() {
+        writeFile("alerts.json", JSONArray())
+        _alerts.value = emptyList()
+    }
+
+    // ── Alert de-duplication ───────────────────────────────
+    /** Keys already alerted today (reset each IST day). */
+    @Synchronized
+    fun claimToday(keys: Collection<String>, nowMs: Long = System.currentTimeMillis()): Set<String> {
+        val today = Ist.dateStr(nowMs)
+        val seen = if (prefs.getString("seenDate", null) == today)
+            prefs.getStringSet("seen", emptySet())!!.toMutableSet() else mutableSetOf()
+        val fresh = keys.filter { it !in seen }.toSet()
+        seen += fresh
+        prefs.edit().putString("seenDate", today).putStringSet("seen", seen).apply()
+        return fresh
+    }
+
+    /** Keys never alerted before (kept across days, capped). */
+    @Synchronized
+    fun claimForever(keys: Collection<String>): Set<String> {
+        val seen = prefs.getString("seenForever", "")!!.split('|').filter { it.isNotEmpty() }.toMutableList()
+        val fresh = keys.filter { it !in seen }.toSet()
+        seen += fresh
+        prefs.edit().putString("seenForever", seen.takeLast(800).joinToString("|")).apply()
+        return fresh
+    }
+
+    var lastGoldenAutoDate: String?
+        get() = prefs.getString("lastGoldenAutoDate", null)
+        set(v) { prefs.edit().putString("lastGoldenAutoDate", v).apply() }
+
+    // ── File helpers ───────────────────────────────────────
+    private fun <T> readFile(name: String, parse: (String) -> T): T? = runCatching {
+        val f = File(context.filesDir, name)
+        if (f.exists()) parse(f.readText()) else null
+    }.getOrNull()
+
+    @Synchronized
+    private fun writeFile(name: String, json: Any) {
+        runCatching {
+            val tmp = File(context.filesDir, "$name.tmp")
+            tmp.writeText(json.toString())
+            tmp.renameTo(File(context.filesDir, name))
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: Store? = null
+
+        fun get(context: Context): Store = instance ?: synchronized(this) {
+            instance ?: Store(context.applicationContext).also { instance = it }
+        }
+
+        // ── JSON codecs ────────────────────────────────────
+        private fun JSONObject.optNum(k: String): Double? = if (isNull(k) || !has(k)) null else optDouble(k)
+        private fun JSONObject.optStr(k: String): String? = if (isNull(k) || !has(k)) null else optString(k)
+        private fun JSONObject.putNum(k: String, v: Double?) = put(k, v ?: JSONObject.NULL)
+
+        fun universeJson(u: UniverseCache) = JSONObject().apply {
+            put("date", u.date); put("builtAtMs", u.builtAtMs); put("checked", u.checked)
+            put("stocks", JSONArray().apply {
+                u.stocks.forEach {
+                    put(JSONObject().apply {
+                        put("ticker", it.ticker); put("name", it.name); put("prevClose", it.prevClose)
+                        put("atrPct", it.atrPct); put("atrAbs", it.atrAbs)
+                        put("avgTurnoverCr", it.avgTurnoverCr); put("avgDailyVol", it.avgDailyVol)
+                    })
+                }
+            })
+        }
+
+        fun universeFrom(s: String): UniverseCache {
+            val o = JSONObject(s)
+            val arr = o.getJSONArray("stocks")
+            return UniverseCache(
+                o.getString("date"), o.getLong("builtAtMs"), o.optInt("checked"),
+                List(arr.length()) { i ->
+                    val j = arr.getJSONObject(i)
+                    UniverseStock(
+                        j.getString("ticker"), j.getString("name"), j.getDouble("prevClose"),
+                        j.getDouble("atrPct"), j.getDouble("atrAbs"), j.getDouble("avgTurnoverCr"),
+                        j.getLong("avgDailyVol"),
+                    )
+                },
+            )
+        }
+
+        fun signalJson(s: IntradaySignal) = JSONObject().apply {
+            put("ticker", s.ticker); put("name", s.name); put("ltp", s.ltp)
+            put("changePct", s.changePct); put("gapPct", s.gapPct); putNum("vwap", s.vwap)
+            put("vwapStatus", s.vwapStatus); putNum("ema9", s.ema9); putNum("ema21", s.ema21)
+            putNum("ema50", s.ema50); put("emaTrend", s.emaTrend); putNum("rsi", s.rsi)
+            putNum("atr", s.atr); put("atrPct", s.atrPct); put("volRatio", s.volRatio)
+            put("volume", s.volume); putNum("rs", s.rs); putNum("orbHigh", s.orbHigh)
+            putNum("orbLow", s.orbLow); put("orbStatus", s.orbStatus); put("score", s.score)
+            put("signalType", s.signalType); put("direction", s.direction)
+            put("entryState", s.entryState); put("tradeSignal", s.tradeSignal ?: JSONObject.NULL)
+            put("volExceptional", s.volExceptional); put("entry", s.entry); put("sl", s.sl)
+            put("t1", s.t1); put("t2", s.t2); put("rr", s.rr); put("candles", s.candles)
+        }
+
+        fun signalFrom(j: JSONObject) = IntradaySignal(
+            ticker = j.getString("ticker"), name = j.getString("name"), ltp = j.getDouble("ltp"),
+            changePct = j.getDouble("changePct"), gapPct = j.getDouble("gapPct"), vwap = j.optNum("vwap"),
+            vwapStatus = j.getString("vwapStatus"), ema9 = j.optNum("ema9"), ema21 = j.optNum("ema21"),
+            ema50 = j.optNum("ema50"), emaTrend = j.getString("emaTrend"), rsi = j.optNum("rsi"),
+            atr = j.optNum("atr"), atrPct = j.getDouble("atrPct"), volRatio = j.getDouble("volRatio"),
+            volume = j.getDouble("volume"), rs = j.optNum("rs"), orbHigh = j.optNum("orbHigh"),
+            orbLow = j.optNum("orbLow"), orbStatus = j.getString("orbStatus"), score = j.getInt("score"),
+            signalType = j.getString("signalType"), direction = j.getString("direction"),
+            entryState = j.getString("entryState"), tradeSignal = j.optStr("tradeSignal"),
+            volExceptional = j.getBoolean("volExceptional"), entry = j.getDouble("entry"),
+            sl = j.getDouble("sl"), t1 = j.getDouble("t1"), t2 = j.getDouble("t2"),
+            rr = j.getDouble("rr"), candles = j.getInt("candles"),
+        )
+
+        fun intradayJson(s: IntradayScan) = JSONObject().apply {
+            put("atMs", s.atMs); putNum("niftyChange", s.niftyChange); put("scanned", s.scanned)
+            put("failed", s.failed); put("noTradeWindow", s.noTradeWindow)
+            put("signals", JSONArray().apply { s.signals.forEach { put(signalJson(it)) } })
+        }
+
+        fun intradayFrom(str: String): IntradayScan {
+            val o = JSONObject(str)
+            val arr = o.getJSONArray("signals")
+            return IntradayScan(
+                o.getLong("atMs"), o.optNum("niftyChange"), o.optInt("scanned"), o.optInt("failed"),
+                o.optBoolean("noTradeWindow"), List(arr.length()) { signalFrom(arr.getJSONObject(it)) },
+            )
+        }
+
+        fun goldenJson(s: GoldenScan) = JSONObject().apply {
+            put("atMs", s.atMs); put("scanned", s.scanned); put("failed", s.failed)
+            put("results", JSONArray().apply {
+                s.results.forEach { r ->
+                    put(JSONObject().apply {
+                        put("t", r.ticker); put("n", r.name); put("g", r.isGolden)
+                        put("s50", r.sma50); put("s200", r.sma200); put("sp", r.spreadPct)
+                        r.lastCross?.let { put("cd", it.date); put("cg", it.golden); put("cp", it.price) }
+                        putNum("ds", r.daysSince?.toDouble()); putNum("ps", r.pctSince)
+                        put("ltp", r.ltp); put("asOf", r.asOf)
+                    })
+                }
+            })
+        }
+
+        fun goldenFrom(str: String): GoldenScan {
+            val o = JSONObject(str)
+            val arr = o.getJSONArray("results")
+            return GoldenScan(
+                o.getLong("atMs"), o.optInt("scanned"), o.optInt("failed"),
+                List(arr.length()) { i ->
+                    val j = arr.getJSONObject(i)
+                    GoldenResult(
+                        ticker = j.getString("t"), name = j.getString("n"), isGolden = j.getBoolean("g"),
+                        sma50 = j.getDouble("s50"), sma200 = j.getDouble("s200"), spreadPct = j.getDouble("sp"),
+                        lastCross = if (j.has("cd")) CrossEvent(j.getString("cd"), j.getBoolean("cg"), j.getDouble("cp")) else null,
+                        daysSince = j.optNum("ds")?.toInt(), pctSince = j.optNum("ps"),
+                        ltp = j.getDouble("ltp"), asOf = j.optString("asOf"),
+                    )
+                },
+            )
+        }
+
+        fun alertJson(a: AlertItem) = JSONObject().apply {
+            put("atMs", a.atMs); put("kind", a.kind); put("ticker", a.ticker ?: JSONObject.NULL)
+            put("title", a.title); put("body", a.body)
+        }
+
+        fun alertsFrom(str: String): List<AlertItem> {
+            val arr = JSONArray(str)
+            return List(arr.length()) { i ->
+                val j = arr.getJSONObject(i)
+                AlertItem(j.getLong("atMs"), j.getString("kind"), j.optStr("ticker"), j.getString("title"), j.getString("body"))
+            }
+        }
+    }
+}

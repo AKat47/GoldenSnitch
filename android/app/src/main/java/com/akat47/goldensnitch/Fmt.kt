@@ -1,0 +1,33 @@
+package com.akat47.goldensnitch
+
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.abs
+
+/** Number formatting shared by the UI and notifications (Indian digit grouping). */
+object Fmt {
+    private val india = Locale("en", "IN")
+
+    private fun fmt(x: Double, digits: Int): String =
+        NumberFormat.getNumberInstance(india).apply {
+            minimumFractionDigits = digits
+            maximumFractionDigits = digits
+        }.format(x)
+
+    fun price(x: Double): String = "₹" + fmt(x, 2)
+
+    fun priceShort(x: Double): String = "₹" + fmt(x, if (abs(x) >= 1000) 0 else 2)
+
+    fun num(x: Double, digits: Int = 2): String = fmt(x, digits)
+
+    fun pct(x: Double, digits: Int = 2): String = (if (x > 0) "+" else "") + fmt(x, digits) + "%"
+
+    fun ratio(x: Double): String = fmt(x, 1) + "×"
+
+    fun compact(x: Double): String = when {
+        x >= 1e7 -> fmt(x / 1e7, 1) + " Cr"
+        x >= 1e5 -> fmt(x / 1e5, 1) + " L"
+        x >= 1e3 -> fmt(x / 1e3, 1) + "K"
+        else -> fmt(x, 0)
+    }
+}

@@ -1,0 +1,96 @@
+package com.akat47.goldensnitch.notify
+
+import android.content.Context
+import com.akat47.goldensnitch.Fmt
+import com.akat47.goldensnitch.data.AlertItem
+import com.akat47.goldensnitch.data.GoldenScan
+import com.akat47.goldensnitch.data.IntradayScan
+import com.akat47.goldensnitch.data.Store
+import com.akat47.goldensnitch.engine.IntradaySignal
+
+/**
+ * Decides which scan results deserve a notification and posts them.
+ *  - Intraday: a stock turning STRONG (score ≥ 80) and/or hitting its entry
+ *    TRIGGER (BUY/SELL now). Each fires at most once per stock per day.
+ *  - Golden cross: 50-day SMA crossing above the 200-day within the last
+ *    3 sessions. Each cross fires once, ever.
+ */
+object AlertEngine {
+
+    fun onIntraday(context: Context, scan: IntradayScan) {
+        val store = Store.get(context)
+        val s = store.settings.value
+        if (scan.noTradeWindow || scan.signals.isEmpty()) return
+
+        // Triggers first so a stock that is both STRONG and triggering gets the BUY/SELL alert.
+        val candidates = buildList {
+            if (s.alertTrigger) scan.signals.filter { it.isTrigger }.forEach { add("T:${it.ticker}:${it.tradeSignal}" to it) }
+            if (s.alertStrong) scan.signals.filter { it.isStrong }.forEach { add("S:${it.ticker}" to it) }
+        }
+        if (candidates.isEmpty()) return
+        val fresh = store.claimToday(candidates.map { it.first }, scan.atMs)
+        val toSend = candidates.filter { it.first in fresh }.distinctBy { it.second.ticker }
+        if (toSend.isEmpty()) return
+
+        val items = toSend.map { (key, sig) ->
+            val trigger = key.startsWith("T:")
+            AlertItem(scan.atMs, "intraday", sig.ticker, title(sig, trigger), body(sig, trigger))
+        }
+        store.addAlerts(items)
+
+        val grouped = items.size > 1
+        items.take(8).forEach {
+            Notifier.post(
+                context, id = 1000 + (it.ticker.hashCode() and 0xFFFF), channel = Notifier.CH_INTRADAY,
+                title = it.title, body = it.body, tab = "intraday", ticker = it.ticker, group = grouped,
+            )
+        }
+        if (grouped) Notifier.postIntradaySummary(context, items.size)
+    }
+
+    fun onGolden(context: Context, scan: GoldenScan) {
+        val store = Store.get(context)
+        if (!store.settings.value.alertGolden) return
+        val crosses = scan.results.filter {
+            it.isGolden && it.lastCross?.golden == true && (it.daysSince ?: 99) <= 3
+        }.sortedBy { it.daysSince }
+        if (crosses.isEmpty()) return
+        val fresh = store.claimForever(crosses.map { "G:${it.ticker}:${it.lastCross!!.date}" })
+        val news = crosses.filter { "G:${it.ticker}:${it.lastCross!!.date}" in fresh }
+        if (news.isEmpty()) return
+
+        val lines = news.map {
+            val ago = when (it.daysSince) { 0 -> "today"; 1 -> "1 day ago"; else -> "${it.daysSince} days ago" }
+            "${it.ticker} · crossed $ago" + (it.pctSince?.let { p -> " · ${Fmt.pct(p, 1)}" } ?: "")
+        }
+        val title = if (news.size == 1) "✦ Golden cross: ${news[0].ticker}" else "✦ ${news.size} fresh golden crosses"
+        val body = if (news.size == 1) "${news[0].name} — ${lines[0].substringAfter(" · ")}"
+                   else news.take(4).joinToString(", ") { it.ticker } + if (news.size > 4) " +${news.size - 4} more" else ""
+        store.addAlerts(listOf(AlertItem(scan.atMs, "golden", news.singleOrNull()?.ticker, title, lines.joinToString("\n"))))
+        Notifier.post(
+            context, id = 2000, channel = Notifier.CH_GOLDEN, title = title, body = body,
+            tab = "golden", ticker = news.singleOrNull()?.ticker, lines = if (news.size > 1) lines else emptyList(),
+        )
+    }
+
+    fun sendTest(context: Context) {
+        val now = System.currentTimeMillis()
+        val title = "🔔 GoldenSnitch alerts are on"
+        val body = "You'll get STRONG signals and BUY/SELL triggers during market hours."
+        Store.get(context).addAlerts(listOf(AlertItem(now, "test", null, title, body)))
+        Notifier.post(context, 3000, Notifier.CH_INTRADAY, title, body, tab = "alerts")
+    }
+
+    private fun title(s: IntradaySignal, trigger: Boolean): String {
+        val arrow = if (s.isBull) "▲" else "▼"
+        return if (trigger) "⚡ ${s.tradeSignal} ${s.ticker} now · ${s.score}/100"
+        else "🔥 ${s.ticker} $arrow strong momentum · ${s.score}/100"
+    }
+
+    private fun body(s: IntradaySignal, trigger: Boolean): String {
+        val levels = "Entry ${Fmt.price(s.entry)} · SL ${Fmt.price(s.sl)} · T1 ${Fmt.price(s.t1)}"
+        return if (trigger) "$levels · Vol ${Fmt.ratio(s.volRatio)}"
+        else "${Fmt.price(s.ltp)} (${Fmt.pct(s.changePct)}) · Vol ${Fmt.ratio(s.volRatio)}" +
+            (s.rs?.let { " · RS ${Fmt.pct(it)}" } ?: "") + "\n$levels"
+    }
+}

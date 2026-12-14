@@ -1,0 +1,308 @@
+package com.akat47.goldensnitch.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.akat47.goldensnitch.Fmt
+import com.akat47.goldensnitch.JobState
+import com.akat47.goldensnitch.Market
+import com.akat47.goldensnitch.data.IntradayScan
+import com.akat47.goldensnitch.data.UniverseCache
+import com.akat47.goldensnitch.engine.IntradaySignal
+import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.marketNow
+
+private enum class SigFilter(val label: String) { ALL("All"), TRIGGER("Triggers"), STRONG("Strong"), WATCH("Watch") }
+
+@Composable
+fun IntradayScreen(
+    universe: UniverseCache?,
+    scan: IntradayScan?,
+    job: JobState?,
+    now: Long,
+    autoScan: Boolean,
+    onBuildUniverse: () -> Unit,
+    onScan: () -> Unit,
+    onCancel: () -> Unit,
+    onOpen: (IntradaySignal) -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val market = marketNow(now)
+    val today = Ist.dateStr(now)
+    val universeToday = universe?.takeIf { it.date == today }
+    val scanToday = scan?.takeIf { Ist.dateStr(it.atMs) == today }
+    val shown = scanToday ?: scan
+    var filter by rememberSaveable { mutableStateOf(SigFilter.ALL) }
+
+    val signals = shown?.signals.orEmpty()
+    val filtered = when (filter) {
+        SigFilter.ALL -> signals
+        SigFilter.TRIGGER -> signals.filter { it.isTrigger }
+        SigFilter.STRONG -> signals.filter { it.isStrong }
+        SigFilter.WATCH -> signals.filter { !it.isStrong }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            ScreenHeader(
+                title = "Intraday momentum",
+                subtitle = "Volume → VWAP → Relative strength → ORB → EMA",
+            )
+        }
+        item { MarketStrip(market, shown?.niftyChange, shown, now, autoScan) }
+
+        if (job != null) {
+            item { JobCard(job, if (job.label.startsWith("Building")) "qualified" else "signals", onCancel) }
+        } else {
+            item {
+                UniverseCard(
+                    universe = universeToday,
+                    onBuild = onBuildUniverse,
+                    onScan = onScan,
+                    market = market,
+                )
+            }
+        }
+
+        if (shown == null) {
+            if (job == null) item {
+                EmptyState(
+                    "🎯", "No scan yet",
+                    "Build today's universe, then scan. During market hours the app re-scans every 5 minutes while open, and every ~15 minutes in the background.",
+                )
+            }
+            return@LazyColumn
+        }
+
+        if (shown.noTradeWindow && shown === scanToday) {
+            item {
+                EmptyState("⏳", "No-trade window", "09:15–09:30 is the opening volatility trap. Signals start at 09:30.")
+            }
+            return@LazyColumn
+        }
+
+        item {
+            Column {
+                SectionTitle(
+                    if (shown === scanToday) "Signals · ${Ist.hhmm(shown.atMs)}"
+                    else "Last session's signals · ${shown.atMs.let { Ist.dateStr(it) }} ${Ist.hhmm(shown.atMs)}",
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    FilterRow {
+                        SigFilter.entries.forEach { f ->
+                            val count = when (f) {
+                                SigFilter.ALL -> signals.size
+                                SigFilter.TRIGGER -> signals.count { it.isTrigger }
+                                SigFilter.STRONG -> signals.count { it.isStrong }
+                                SigFilter.WATCH -> signals.count { !it.isStrong }
+                            }
+                            GsFilterChip(filter == f, "${f.label} $count") { filter = f }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item {
+                EmptyState(
+                    "🔍", "Nothing here",
+                    if (signals.isEmpty()) "No stock scored 70+ in the last scan (${shown.scanned} checked)."
+                    else "No signals match this filter.",
+                )
+            }
+        } else {
+            items(filtered, key = { it.ticker }) { s -> SignalCard(s) { onOpen(s) } }
+        }
+    }
+}
+
+@Composable
+fun ScreenHeader(title: String, subtitle: String) {
+    Column(Modifier.padding(top = 8.dp, bottom = 2.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = LocalGs.current.muted)
+    }
+}
+
+@Composable
+private fun MarketStrip(market: Market, nifty: Double?, scan: IntradayScan?, now: Long, autoScan: Boolean) {
+    val gs = LocalGs.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (market) {
+            Market.OPEN -> Pill("● Market open", gs.up, gs.upContainer)
+            Market.NO_TRADE -> Pill("● No-trade window", gs.gold, gs.goldContainer)
+            Market.PRE_OPEN -> Pill("Pre-open", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+            Market.CLOSED -> Pill("Market closed", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+            Market.WEEKEND -> Pill("Weekend", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+        }
+        if (nifty != null) {
+            Pill(
+                "NIFTY ${Fmt.pct(nifty)}",
+                if (nifty >= 0) gs.up else gs.down,
+                if (nifty >= 0) gs.upContainer else gs.downContainer,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (scan != null) {
+            Text(
+                agoLabel(scan.atMs, now) + if (market == Market.OPEN && autoScan) " · auto" else "",
+                style = MaterialTheme.typography.labelMedium,
+                color = gs.muted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UniverseCard(universe: UniverseCache?, onBuild: () -> Unit, onScan: () -> Unit, market: Market) {
+    val gs = LocalGs.current
+    GsCard {
+        Column(Modifier.padding(16.dp)) {
+            if (universe == null) {
+                Text("Today's universe", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Filters all NSE stocks to the tradeable ones: price above ₹100, 20-day turnover above ₹20 Cr, daily ATR 1.5–8%. Takes a couple of minutes, once a day.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = gs.muted,
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = if (market == Market.OPEN) onScan else onBuild, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (market == Market.OPEN) "Build universe & scan" else "Build universe")
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${universe.stocks.size} stocks in today's universe", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Built ${Ist.hhmm(universe.builtAtMs)} from ${universe.checked} NSE stocks",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = gs.muted,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onScan, modifier = Modifier.weight(1f)) { Text("Scan now") }
+                    OutlinedButton(onClick = onBuild) { Text("Rebuild") }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SignalCard(s: IntradaySignal, onClick: () -> Unit) {
+    val gs = LocalGs.current
+    val dirColor = if (s.isBull) gs.up else gs.down
+    GsCard(onClick = onClick, accent = if (s.isTrigger) dirColor.copy(alpha = 0.55f) else null) {
+        Column(Modifier.padding(16.dp)) {
+            // Row 1: ticker, direction, score
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(s.ticker, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                        Spacer(Modifier.width(8.dp))
+                        Pill(if (s.isBull) "▲ BULL" else "▼ BEAR", dirColor, if (s.isBull) gs.upContainer else gs.downContainer)
+                    }
+                    Text(
+                        s.name, style = MaterialTheme.typography.bodySmall, color = gs.muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ScoreRing(s.score, if (s.isStrong) gs.gold else gs.info)
+                    Text(
+                        s.signalType, style = MaterialTheme.typography.labelSmall,
+                        color = if (s.isStrong) gs.gold else gs.info,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            // Row 2: price + change + entry state
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(Fmt.price(s.ltp), style = MaterialTheme.typography.titleLarge.merge(Numbers))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    Fmt.pct(s.changePct), style = MaterialTheme.typography.titleSmall.merge(Numbers),
+                    color = if (s.changePct >= 0) gs.up else gs.down,
+                )
+                Spacer(Modifier.weight(1f))
+                StateBadge(s)
+            }
+
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(12.dp))
+            // Row 3: trade levels
+            Row {
+                LevelCell("Entry", Fmt.price(s.entry))
+                LevelCell("Stop", Fmt.price(s.sl), gs.down)
+                LevelCell("T1", Fmt.price(s.t1), gs.up)
+            }
+
+            Spacer(Modifier.height(12.dp))
+            // Row 4: why
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MetricChip("Vol", Fmt.ratio(s.volRatio) + if (s.volExceptional) " 🔥" else "")
+                s.rs?.let { MetricChip("RS", Fmt.pct(it, 1), if (it >= 0) gs.up else gs.down) }
+                s.rsi?.let { MetricChip("RSI", Fmt.num(it, 0)) }
+                if (s.orbStatus != "inside") MetricChip("ORB", if (s.orbStatus == "breakout") "Breakout" else "Breakdown")
+            }
+        }
+    }
+}
+
+@Composable
+private fun StateBadge(s: IntradaySignal) {
+    val gs = LocalGs.current
+    when (s.entryState) {
+        "TRIGGER" -> Pill(
+            "⚡ ${s.tradeSignal ?: "TRIGGER"} NOW",
+            androidx.compose.ui.graphics.Color.White,
+            if (s.isBull) gs.up else gs.down,
+        )
+        "WAITING_ENTRY" -> Pill("⏳ Pullback", gs.gold, gs.goldContainer)
+        else -> Pill("◎ Detected", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+    }
+}
