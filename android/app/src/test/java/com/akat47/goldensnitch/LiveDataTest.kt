@@ -35,8 +35,31 @@ class LiveDataTest {
         try {
             val list = StockList.parseNse(StockList.downloadNse())
             log("NSE EQUITY_L.csv: ${list.size} EQ stocks (first: ${list.firstOrNull()})")
+            // Which tickers in the bundled fallback list no longer exist on NSE?
+            val live = list.map { it.ticker }.toSet()
+            val bundled = File("src/main/assets/nse_stocks.csv").readLines().drop(1)
+                .mapNotNull { l -> l.substringBefore(',').trim().takeIf { it.isNotEmpty() } }
+            val stale = bundled.filter { it !in live }
+            log("Bundled list: ${bundled.size} tickers, ${stale.size} not on NSE: ${stale.joinToString(" ")}")
+            File("build/screenshots").mkdirs()
+            File("build/screenshots/stale-bundled.txt").writeText(
+                stale.joinToString("\n") + "\n---\n" +
+                    list.joinToString("\n") { "${it.ticker},${it.name}" }
+            )
         } catch (e: Exception) {
             log("NSE list: FAILED ${e.javaClass.simpleName}: ${e.message} → app uses bundled list")
+        }
+
+        try {
+            // Angel One scrip master: is the URL alive, and do the tokens look right?
+            val conn = java.net.URL(com.akat47.goldensnitch.data.angel.ScripMaster.URL_MASTER).openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15_000; conn.readTimeout = 60_000
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val token = Regex("\"token\":\"(\\d+)\",\"symbol\":\"RELIANCE-EQ\"").find(text)?.groupValues?.get(1)
+            val eq = Regex("\"symbol\":\"[^\"]+-EQ\"[^}]*\"exch_seg\":\"NSE\"").findAll(text).count()
+            log("Angel scrip master: ${text.length / 1_000_000} MB · NSE -EQ symbols $eq · RELIANCE token $token")
+        } catch (e: Exception) {
+            log("Angel scrip master: FAILED ${e.javaClass.simpleName}: ${e.message}")
         }
 
         try {
@@ -59,13 +82,14 @@ class LiveDataTest {
                     )
                     if (g?.isGolden == true) golden++
                     val s = Intraday.scanSymbol(
-                        t, daily.name, five.bars, u?.prevClose ?: completed.lastOrNull()?.close,
+                        t, daily.name, Intraday.completedOnly(five.bars, now), u?.prevClose ?: completed.lastOrNull()?.close,
                         u?.avgDailyVol?.toDouble(), nChange, now,
                     )
                     if (s != null) signals++
                     val todayBars = five.bars.count { Ist.dateStr(it.t * 1000) == today }
+                    val forming = five.bars.size - Intraday.completedOnly(five.bars, now).size
                     log(
-                        "$t (${daily.name}): daily ${daily.bars.size} · 5m ${five.bars.size} (today $todayBars) · " +
+                        "$t (${daily.name}): daily ${daily.bars.size} · 5m ${five.bars.size} (today $todayBars, forming $forming) · " +
                             "universe ${if (u != null) "✓ ATR ${u.atrPct}% ₹${u.avgTurnoverCr}Cr" else "✗"} · " +
                             "cross ${g?.let { (if (it.isGolden) "golden" else "death") + " ${it.daysSince}d" } ?: "n/a"} · " +
                             "signal ${s?.let { "${it.direction} ${it.score} ${it.entryState}" } ?: "-"}"

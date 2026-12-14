@@ -37,6 +37,8 @@ import com.akat47.goldensnitch.data.IntradayScan
 import com.akat47.goldensnitch.data.UniverseCache
 import com.akat47.goldensnitch.engine.IntradaySignal
 import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.live.LiveState
+import com.akat47.goldensnitch.live.LiveStatus
 import com.akat47.goldensnitch.marketNow
 
 private enum class SigFilter(val label: String) { ALL("All"), TRIGGER("Triggers"), STRONG("Strong"), WATCH("Watch") }
@@ -53,6 +55,7 @@ fun IntradayScreen(
     onCancel: () -> Unit,
     onOpen: (IntradaySignal) -> Unit,
     contentPadding: PaddingValues,
+    live: LiveStatus = LiveStatus(),
 ) {
     val market = marketNow(now)
     val today = Ist.dateStr(now)
@@ -84,11 +87,15 @@ fun IntradayScreen(
                 subtitle = "Volume → VWAP → Relative strength → ORB → EMA",
             )
         }
-        item { MarketStrip(market, shown?.niftyChange, shown, now, autoScan) }
+        item { MarketStrip(market, shown?.niftyChange, shown, now, autoScan, live) }
+
+        if (live.state != LiveState.OFF && (live.active || Ist.dateStr(maxOf(live.lastScanMs, live.lastTickMs)) == today || live.state == LiveState.ERROR)) {
+            item { LiveCard(live) }
+        }
 
         if (job != null) {
             item { JobCard(job, if (job.label.startsWith("Building")) "qualified" else "signals", onCancel) }
-        } else {
+        } else if (!live.active) {
             item {
                 UniverseCard(
                     universe = universeToday,
@@ -162,9 +169,15 @@ fun ScreenHeader(title: String, subtitle: String) {
 }
 
 @Composable
-private fun MarketStrip(market: Market, nifty: Double?, scan: IntradayScan?, now: Long, autoScan: Boolean) {
+private fun MarketStrip(market: Market, nifty: Double?, scan: IntradayScan?, now: Long, autoScan: Boolean, live: LiveStatus) {
     val gs = LocalGs.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val scanToday = scan != null && Ist.dateStr(scan.atMs) == Ist.dateStr(now)
+        if (scanToday && scan!!.isLive && live.state == LiveState.LIVE) {
+            Pill("● LIVE", MaterialTheme.colorScheme.surface, gs.up)
+        } else if (scanToday && !scan!!.isLive) {
+            Pill("Delayed", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+        }
         when (market) {
             Market.OPEN -> Pill("● Market open", gs.up, gs.upContainer)
             Market.NO_TRADE -> Pill("● No-trade window", gs.gold, gs.goldContainer)
@@ -182,9 +195,45 @@ private fun MarketStrip(market: Market, nifty: Double?, scan: IntradayScan?, now
         Spacer(Modifier.weight(1f))
         if (scan != null) {
             Text(
-                agoLabel(scan.atMs, now) + if (market == Market.OPEN && autoScan) " · auto" else "",
+                agoLabel(scan.atMs, now) + when {
+                    live.active -> " · live"
+                    market == Market.OPEN && autoScan -> " · auto"
+                    else -> ""
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = gs.muted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveCard(live: LiveStatus) {
+    val gs = LocalGs.current
+    val (color, container) = when (live.state) {
+        LiveState.LIVE -> gs.up to gs.upContainer
+        LiveState.ERROR -> gs.down to gs.downContainer
+        LiveState.RECONNECTING -> gs.gold to gs.goldContainer
+        else -> gs.info to gs.infoContainer
+    }
+    GsCard {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill("Angel One · ${live.state.label}", color, container)
+                Spacer(Modifier.weight(1f))
+                if (live.lastTickMs > 0) {
+                    Text("price ${Ist.hhmm(live.lastTickMs)}", style = MaterialTheme.typography.labelMedium, color = gs.muted)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                when (live.state) {
+                    LiveState.LIVE -> "Streaming ${live.stocks} stocks. The scan runs as each 5-minute candle closes" +
+                        (if (live.lastScanMs > 0) " — last at ${Ist.hhmm(live.lastScanMs)}, ${live.signals} signals." else ", from 09:35.")
+                    else -> live.message.ifBlank { live.state.label }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (live.state == LiveState.ERROR) gs.down else MaterialTheme.colorScheme.onSurface,
             )
         }
     }

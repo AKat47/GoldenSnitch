@@ -15,6 +15,9 @@ import com.akat47.goldensnitch.data.IntradayScan
 import com.akat47.goldensnitch.data.PriceHistory
 import com.akat47.goldensnitch.data.Settings
 import com.akat47.goldensnitch.data.UniverseCache
+import com.akat47.goldensnitch.data.angel.AngelCreds
+import com.akat47.goldensnitch.live.LiveState
+import com.akat47.goldensnitch.live.LiveStatus
 import com.akat47.goldensnitch.engine.CrossEvent
 import com.akat47.goldensnitch.engine.GoldenResult
 import com.akat47.goldensnitch.engine.IntradaySignal
@@ -129,9 +132,45 @@ class ScreenshotTest {
             SettingsScreen(Settings(), notificationsAllowed = true, onChange = {}, onAllowNotifications = {}, onTest = {}, contentPadding = p)
         }
     }
+
+    @Test
+    fun intradayLive() = shot("9-intraday-live") {
+        AppScaffold(Tab.INTRADAY, unread = 1, onTab = {}) { p ->
+            IntradayScreen(
+                universe = Samples.universe(now), scan = Samples.intraday(now).copy(source = IntradayScan.SOURCE_ANGEL),
+                job = null, now = now, autoScan = true, onBuildUniverse = {}, onScan = {}, onCancel = {}, onOpen = {},
+                contentPadding = p, live = Samples.live(now),
+            )
+        }
+    }
+
+    @Test
+    fun settingsLive() = shot("10-settings-live") {
+        AppScaffold(Tab.SETTINGS, unread = 0, onTab = {}) { p ->
+            SettingsScreen(
+                Settings(liveMode = true), notificationsAllowed = true, onChange = {}, onAllowNotifications = {}, onTest = {},
+                contentPadding = p,
+                angel = AngelCreds("A123456", "1234", "abcdEFGH", "JBSWY3DPEHPK3PXP"),
+                angelCheck = "✓ Logged in as A123456",
+                live = Samples.live(now),
+            )
+        }
+    }
+
+    @Test
+    fun settingsAngelForm() = shot("11-settings-angel-form") {
+        AppScaffold(Tab.SETTINGS, unread = 0, onTab = {}) { p ->
+            SettingsScreen(Settings(), notificationsAllowed = true, onChange = {}, onAllowNotifications = {}, onTest = {}, contentPadding = p)
+        }
+    }
 }
 
 private object Samples {
+    fun live(now: Long) = LiveStatus(
+        state = LiveState.LIVE, message = "Streaming 412 stocks", stocks = 412,
+        lastTickMs = now - 2_000L, lastScanMs = now - 2 * 60_000L, signals = 6,
+    )
+
     fun sig(
         t: String, n: String, bull: Boolean, score: Int, state: String, ltp: Double, chg: Double,
         entry: Double, sl: Double, vol: Double, rs: Double, rsi: Double, orb: String,

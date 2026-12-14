@@ -14,10 +14,16 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.akat47.goldensnitch.MainActivity
 import com.akat47.goldensnitch.R
+import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.live.LiveService
+import com.akat47.goldensnitch.live.LiveState
+import com.akat47.goldensnitch.live.LiveStatus
 
 object Notifier {
     const val CH_INTRADAY = "intraday_signals"
     const val CH_GOLDEN = "golden_crosses"
+    const val CH_LIVE = "live_scanner"
+    const val LIVE_ID = 4000
     private const val GROUP_INTRADAY = "intraday"
 
     const val EXTRA_TAB = "tab"
@@ -35,6 +41,46 @@ object Notifier {
                 description = "Fresh 50/200-day golden crosses after market close"
             }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_LIVE, "Live scanner", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Ongoing notification while the Angel One live feed runs in market hours"
+                setShowBadge(false)
+            }
+        )
+    }
+
+    /** The ongoing notification of the live scanner service. */
+    fun liveNotification(context: Context, s: LiveStatus): android.app.Notification {
+        val text = when (s.state) {
+            LiveState.LIVE -> buildString {
+                append("Streaming ${s.stocks} stocks")
+                if (s.lastScanMs > 0) append(" · scan ${Ist.hhmm(s.lastScanMs)} · ${s.signals} signals")
+            }
+            LiveState.OFF -> "Starting…"
+            else -> s.message.ifBlank { s.state.label }
+        }
+        return NotificationCompat.Builder(context, CH_LIVE)
+            .setSmallIcon(R.drawable.ic_stat_snitch)
+            .setColor(0xFFC9930B.toInt())
+            .setContentTitle(if (s.state == LiveState.LIVE) "Live · Angel One" else "Live scanner · ${s.state.label.lowercase()}")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openApp(context, "intraday", null, 7_100))
+            .addAction(0, "Stop for today", LiveService.stopPendingIntent(context))
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun updateLive(context: Context, s: LiveStatus) {
+        if (!hasPermission(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(LIVE_ID, liveNotification(context, s))
+        } catch (e: SecurityException) {
+        }
     }
 
     fun hasPermission(context: Context): Boolean =

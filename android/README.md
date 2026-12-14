@@ -6,7 +6,11 @@ A standalone Android version of the GoldenSnitch scanner. It runs on the phone i
 - **Golden cross:** checks every NSE EQ stock for a 50/200-day SMA crossover.
 - **Alerts:** sends notifications for STRONG signals (80+), BUY/SELL entry triggers and fresh golden crosses. A background job runs about every 15 minutes from 09:30 to 15:30 on weekdays. The golden-cross scan runs once after 16:00.
 
-Data comes from Yahoo Finance (which can be up to 15 minutes delayed) and NSE's `EQUITY_L.csv`. If NSE can't be reached, the app falls back to a bundled list.
+- **Live mode (Angel One):** add your Angel One client code, MPIN, SmartAPI key and TOTP secret in Settings and turn on live mode. From 09:00 on weekdays a foreground service logs in, loads about five days of 5-minute candles per universe stock from SmartAPI, then streams prices over SmartAPI WebSocket 2.0 and builds 5-minute candles on the phone. The scan runs as each candle closes (09:35 → 15:30), so alerts arrive within seconds. After a dropped connection it reloads the missed candles before scanning again. The login details are encrypted with a hardware-backed Android Keystore key, and app backup is off.
+
+Without live mode, intraday data comes from Yahoo Finance (which can be up to 15 minutes delayed). Only finished candles are scored either way. The universe, golden cross and charts use Yahoo daily candles and NSE's `EQUITY_L.csv`; if NSE can't be reached, the app falls back to a bundled list.
+
+Signal levels: a TRIGGER ("BUY/SELL now") starts entry, stop and targets from the current price. Other states keep the web app's stop-order entry beyond the current candle.
 
 ## Build
 
@@ -24,6 +28,7 @@ gradle testDebugUnitTest # parity, screenshot and live-data tests
 
 - `EngineParityTest` runs the Kotlin engines against fixtures produced by the original `api/*.js` code (`node android/tools/gen-fixtures.js`). The outputs must match exactly.
 - `ScreenshotTest` renders each screen to `app/build/screenshots/` using Robolectric and Roborazzi.
-- `LiveDataTest` runs the real NSE and Yahoo pipeline and writes `live-report.txt`. It never fails the build.
+- `LiveFeedTest` covers the Angel One wire format, TOTP (RFC 6238 vectors), candle building from ticks (including mid-day starts and reconnect repairs) and the 09:00 scheduler.
+- `LiveDataTest` runs the real NSE and Yahoo pipeline, checks Angel's scrip master and lists bundled tickers that no longer exist on NSE. It writes `live-report.txt` and `stale-bundled.txt` and never fails the build.
 
 The APK is signed with `app/goldensnitch.keystore` (password `goldensnitch`). The key is kept in the repo so new builds install over old ones. It is fine for sideloading, but don't use it for a Play Store release.

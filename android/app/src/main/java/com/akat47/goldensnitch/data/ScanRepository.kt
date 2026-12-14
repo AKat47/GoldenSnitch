@@ -1,6 +1,7 @@
 package com.akat47.goldensnitch.data
 
 import android.content.Context
+import com.akat47.goldensnitch.engine.Bar
 import com.akat47.goldensnitch.engine.GoldenCross
 import com.akat47.goldensnitch.engine.GoldenResult
 import com.akat47.goldensnitch.engine.Indicators
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -48,8 +50,8 @@ class ScanRepository(context: Context) {
         val today = Ist.dateStr(now)
         val stocks = stockList.load()
         val found = Collections.synchronizedList(ArrayList<UniverseStock>())
-        val failed = forEachParallel(stocks, { d -> onProgress(Progress(d, stocks.size, found.size)) }) { s ->
-            val chart = Yahoo.daily(s.ticker, 65) ?: return@forEachParallel false
+        val failed = forEachWithRetry(stocks, { d -> onProgress(Progress(d, stocks.size, found.size)) }) { s ->
+            val chart = Yahoo.daily(s.ticker, 65) ?: return@forEachWithRetry false
             // Use completed sessions only, so prevClose really is yesterday's close.
             val rows = chart.bars.filter { Ist.dateStr(it.t * 1000) != today }
             Intraday.qualify(s.ticker, s.name, rows)?.let { found += it }
@@ -68,13 +70,14 @@ class ScanRepository(context: Context) {
             // 09:15–09:30: opening volatility trap — no signals (same as the web app)
             return@withLock IntradayScan(now, null, 0, 0, true, emptyList()).also { store.saveIntraday(it) }
         }
-        val nifty = Yahoo.niftyToday()?.let { Intraday.niftyChange(it.bars) }
+        // Finished candles only: Yahoo's last candle is usually still forming.
+        val nifty = Yahoo.niftyToday()?.let { Intraday.niftyChange(Intraday.completedOnly(it.bars, now)) }
         val signals = Collections.synchronizedList(ArrayList<IntradaySignal>())
         val stocks = universe.stocks
-        val failed = forEachParallel(stocks, { d -> onProgress(Progress(d, stocks.size, signals.size)) }) { u ->
-            val chart = Yahoo.fiveMin(u.ticker) ?: return@forEachParallel false
+        val failed = forEachWithRetry(stocks, { d -> onProgress(Progress(d, stocks.size, signals.size)) }) { u ->
+            val bars = fiveMinBars(u.ticker, now) ?: return@forEachWithRetry false
             Intraday.scanSymbol(
-                ticker = u.ticker, name = u.name, rows = chart.bars,
+                ticker = u.ticker, name = u.name, rows = Intraday.completedOnly(bars, now),
                 prevClose = u.prevClose, avgDailyVol = u.avgDailyVol.toDouble(),
                 niftyChange = nifty, nowMs = now,
             )?.let { signals += it }
@@ -91,8 +94,8 @@ class ScanRepository(context: Context) {
         val stocks = stockList.load()
         val results = Collections.synchronizedList(ArrayList<GoldenResult>())
         val golden = AtomicInteger()
-        val failed = forEachParallel(stocks, { d -> onProgress(Progress(d, stocks.size, golden.get())) }) { s ->
-            val chart = Yahoo.daily(s.ticker, 420) ?: return@forEachParallel false
+        val failed = forEachWithRetry(stocks, { d -> onProgress(Progress(d, stocks.size, golden.get())) }) { s ->
+            val chart = Yahoo.daily(s.ticker, 420) ?: return@forEachWithRetry false
             val closes = DoubleArray(chart.bars.size) { chart.bars[it].close }
             val dates = chart.bars.map { utcDateStr(it.t) }
             GoldenCross.analyse(s.ticker, s.name, closes, dates, now)?.let {
@@ -144,15 +147,54 @@ class ScanRepository(context: Context) {
         }
     }
 
-    /** Runs [block] over [items] with bounded concurrency; returns how many failed. */
-    private suspend fun <T> forEachParallel(
+    /**
+     * 5-minute candles for the last two sessions. The first call of the day
+     * fetches both sessions; later calls fetch only today and merge, which
+     * cuts Yahoo traffic roughly in half and keeps us under its rate limit.
+     */
+    private suspend fun fiveMinBars(ticker: String, nowMs: Long): List<Bar>? {
+        val today = Ist.dateStr(nowMs)
+        val cached = synchronized(cacheLock) {
+            if (cacheDay != today) { fiveMinCache.clear(); cacheDay = today }
+            fiveMinCache[ticker]
+        }
+        val merged = if (cached == null) {
+            Yahoo.fiveMin(ticker)?.bars ?: return null
+        } else {
+            val fresh = Yahoo.fiveMinToday(ticker)?.bars ?: return null
+            val todayFresh = fresh.filter { Ist.dateStr(it.t * 1000) == today }
+            if (todayFresh.isEmpty()) cached else cached.filter { it.t < todayFresh.first().t } + todayFresh
+        }
+        synchronized(cacheLock) { if (cacheDay == today) fiveMinCache[ticker] = merged }
+        return merged
+    }
+
+    /**
+     * Runs [block] over [items] with bounded concurrency, then retries the
+     * failures once, gently. Returns how many still failed.
+     */
+    private suspend fun <T> forEachWithRetry(
         items: List<T>,
         onDone: (Int) -> Unit,
         block: suspend (T) -> Boolean,
-    ): Int = coroutineScope {
-        val sem = Semaphore(CONCURRENCY)
+    ): Int {
+        val failed = forEachParallel(items, CONCURRENCY, onDone, block)
+        // If most requests failed, Yahoo is down or blocking us — retrying won't help.
+        if (failed.isEmpty() || failed.size > items.size / 2) return failed.size
+        delay(1_500)
+        return forEachParallel(failed, RETRY_CONCURRENCY, {}, block).size
+    }
+
+    /** Runs [block] over [items] with bounded concurrency; returns the items that failed. */
+    private suspend fun <T> forEachParallel(
+        items: List<T>,
+        concurrency: Int,
+        onDone: (Int) -> Unit,
+        block: suspend (T) -> Boolean,
+    ): List<T> = coroutineScope {
+        val sem = Semaphore(concurrency)
         val done = AtomicInteger()
-        val failed = AtomicInteger()
+        val failed = Collections.synchronizedList(ArrayList<T>())
         items.map { item ->
             async(Dispatchers.IO) {
                 sem.withPermit {
@@ -163,17 +205,22 @@ class ScanRepository(context: Context) {
                     } catch (e: Exception) {
                         false
                     }
-                    if (!ok) failed.incrementAndGet()
+                    if (!ok) failed += item
                     onDone(done.incrementAndGet())
                 }
             }
         }.awaitAll()
-        failed.get()
+        ArrayList(failed)
     }
 
     companion object {
         private const val CONCURRENCY = 8
+        private const val RETRY_CONCURRENCY = 2
         private val lock = Mutex()
         val isBusy: Boolean get() = lock.isLocked
+
+        private val cacheLock = Any()
+        private val fiveMinCache = HashMap<String, List<Bar>>()
+        private var cacheDay: String? = null
     }
 }

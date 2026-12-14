@@ -19,6 +19,8 @@ data class Settings(
     val alertGolden: Boolean = true,
     val background: Boolean = true,
     val autoScan: Boolean = true,
+    /** Stream Angel One prices in market hours instead of polling Yahoo. */
+    val liveMode: Boolean = false,
 )
 
 data class UniverseCache(val date: String, val builtAtMs: Long, val checked: Int, val stocks: List<UniverseStock>)
@@ -30,7 +32,16 @@ data class IntradayScan(
     val failed: Int,
     val noTradeWindow: Boolean,
     val signals: List<IntradaySignal>,
-)
+    /** Where the candles came from: Yahoo (delayed) or the Angel One live feed. */
+    val source: String = SOURCE_YAHOO,
+) {
+    val isLive: Boolean get() = source == SOURCE_ANGEL
+
+    companion object {
+        const val SOURCE_YAHOO = "yahoo"
+        const val SOURCE_ANGEL = "angel"
+    }
+}
 
 data class GoldenScan(
     val atMs: Long,
@@ -78,6 +89,7 @@ class Store private constructor(private val context: Context) {
         alertGolden = prefs.getBoolean("alertGolden", true),
         background = prefs.getBoolean("background", true),
         autoScan = prefs.getBoolean("autoScan", true),
+        liveMode = prefs.getBoolean("liveMode", false),
     )
 
     fun updateSettings(transform: (Settings) -> Settings) {
@@ -88,6 +100,7 @@ class Store private constructor(private val context: Context) {
             .putBoolean("alertGolden", s.alertGolden)
             .putBoolean("background", s.background)
             .putBoolean("autoScan", s.autoScan)
+            .putBoolean("liveMode", s.liveMode)
             .apply()
         _settings.value = s
     }
@@ -238,7 +251,7 @@ class Store private constructor(private val context: Context) {
 
         fun intradayJson(s: IntradayScan) = JSONObject().apply {
             put("atMs", s.atMs); putNum("niftyChange", s.niftyChange); put("scanned", s.scanned)
-            put("failed", s.failed); put("noTradeWindow", s.noTradeWindow)
+            put("failed", s.failed); put("noTradeWindow", s.noTradeWindow); put("source", s.source)
             put("signals", JSONArray().apply { s.signals.forEach { put(signalJson(it)) } })
         }
 
@@ -248,6 +261,7 @@ class Store private constructor(private val context: Context) {
             return IntradayScan(
                 o.getLong("atMs"), o.optNum("niftyChange"), o.optInt("scanned"), o.optInt("failed"),
                 o.optBoolean("noTradeWindow"), List(arr.length()) { signalFrom(arr.getJSONObject(it)) },
+                o.optString("source", IntradayScan.SOURCE_YAHOO),
             )
         }
 

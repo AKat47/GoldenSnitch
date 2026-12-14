@@ -8,8 +8,15 @@ import com.akat47.goldensnitch.data.Progress
 import com.akat47.goldensnitch.data.ScanRepository
 import com.akat47.goldensnitch.data.Settings
 import com.akat47.goldensnitch.data.Store
+import com.akat47.goldensnitch.data.angel.AngelClient
+import com.akat47.goldensnitch.data.angel.AngelCreds
+import com.akat47.goldensnitch.data.angel.CredentialStore
 import com.akat47.goldensnitch.engine.Intraday
 import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.live.LiveHub
+import com.akat47.goldensnitch.live.LiveScheduler
+import com.akat47.goldensnitch.live.LiveService
+import com.akat47.goldensnitch.live.LiveStatus
 import com.akat47.goldensnitch.notify.AlertEngine
 import com.akat47.goldensnitch.work.ScanWorker
 import kotlinx.coroutines.CancellationException
@@ -40,12 +47,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = Store.get(app)
     private val repo = ScanRepository(app)
+    private val credentials = CredentialStore.get(app)
 
     val settings: StateFlow<Settings> = store.settings
     val universe = store.universe
     val intraday = store.intraday
     val golden = store.golden
     val alerts = store.alerts
+    val live: StateFlow<LiveStatus> = LiveHub.status
+    val angelCreds: StateFlow<AngelCreds?> = credentials.creds
+
+    private val _angelCheck = MutableStateFlow<String?>(null)
+    /** Result of the last "test login", shown under the Angel One form. */
+    val angelCheck: StateFlow<String?> = _angelCheck.asStateFlow()
 
     private val _intradayJob = MutableStateFlow<JobState?>(null)
     val intradayJob: StateFlow<JobState?> = _intradayJob.asStateFlow()
@@ -78,6 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         foreground = visible
         if (visible) {
             _clock.value = System.currentTimeMillis()
+            LiveScheduler.ensureRunning(getApplication())
             maybeAutoScan()
         }
     }
@@ -88,6 +103,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun maybeAutoScan() {
         if (!foreground || !settings.value.autoScan) return
         if (marketNow() != Market.OPEN) return
+        if (live.value.active) return                  // the live scanner rescans at every candle close
         if (intradayWork?.isActive == true || ScanRepository.isBusy) return
         val last = intraday.value?.atMs ?: 0L
         if (System.currentTimeMillis() - last < 5 * 60_000L) return
@@ -114,6 +130,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun scanIntraday() {
         if (intradayWork?.isActive == true) return
+        if (live.value.active) {
+            _message.value = "Live mode is on — it rescans at every 5-minute candle close"
+            return
+        }
         intradayWork = viewModelScope.launch {
             try {
                 val universe = store.universeForToday() ?: run {
@@ -173,6 +193,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         store.updateSettings(transform)
         val after = settings.value
         if (before.background != after.background) ScanWorker.schedule(getApplication(), after.background)
+        if (before.liveMode != after.liveMode) applyLiveMode(after.liveMode)
+    }
+
+    private fun applyLiveMode(on: Boolean) {
+        val app = getApplication<Application>()
+        LiveScheduler.scheduleNext(app)
+        if (on) {
+            LiveScheduler.clearStopped(app)
+            LiveScheduler.ensureRunning(app)
+            if (!LiveScheduler.inWindow()) _message.value = "Live mode will start at 09:00 on the next trading day"
+        } else {
+            LiveService.stop(app)
+        }
+    }
+
+    // ── Angel One ──────────────────────────────────────────
+
+    fun saveAngel(c: AngelCreds) {
+        credentials.save(c)
+        testAngel()
+    }
+
+    fun testAngel() {
+        val c = credentials.load() ?: return
+        viewModelScope.launch {
+            _angelCheck.value = "Checking…"
+            _angelCheck.value = try {
+                AngelClient.login(c)
+                "✓ Logged in as ${c.clientCode.trim().uppercase()}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "✗ ${e.message ?: "Login failed"}"
+            }
+        }
+    }
+
+    fun clearAngel() {
+        credentials.clear()
+        _angelCheck.value = null
+        if (settings.value.liveMode) updateSettings { it.copy(liveMode = false) }
+        LiveService.stop(getApplication())
     }
 
     fun sendTestAlert() = AlertEngine.sendTest(getApplication())

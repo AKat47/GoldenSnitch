@@ -123,6 +123,7 @@ object Intraday {
         nowMs: Long,
         minPrice: Double = 50.0,
         minAtrPct: Double = 0.5,
+        entryAtMarketOnTrigger: Boolean = true,
     ): IntradaySignal? {
         if (rows.size < 15) return null
         val today = Ist.dateStr(nowMs)
@@ -301,16 +302,19 @@ object Intraday {
         val sl: Double
         val t1: Double
         val t2: Double
+        // A TRIGGER means "act now", so its levels start from the current price.
+        // Other states keep the web app's buy/sell-stop beyond the current candle.
+        val atMarket = entryAtMarketOnTrigger && entryState == "TRIGGER"
         if (isBull) {
             val trigHigh = if (prevCandle != null) max(prevCandle.high, cur.high) else cur.high
-            entry = (trigHigh + 0.05).r2()
+            entry = if (atMarket) ltp.r2() else (trigHigh + 0.05).r2()
             sl = (entry - atrVal).r2()
             val risk = entry - sl
             t1 = (entry + 1.5 * risk).r2()
             t2 = (entry + 2.0 * risk).r2()
         } else {
             val trigLow = if (prevCandle != null) min(prevCandle.low, cur.low) else cur.low
-            entry = (trigLow - 0.05).r2()
+            entry = if (atMarket) ltp.r2() else (trigLow - 0.05).r2()
             sl = (entry + atrVal).r2()
             val risk = sl - entry
             t1 = (entry - 1.5 * risk).r2()
@@ -353,6 +357,14 @@ object Intraday {
             candles = todayRows.size,
         )
     }
+
+    /**
+     * Drops candles that hadn't closed by [nowMs]. Yahoo returns the candle
+     * that is still forming; scoring it compares half a candle's volume with
+     * full ones and makes triggers depend on when the scan happens to run.
+     */
+    fun completedOnly(rows: List<Bar>, nowMs: Long, intervalSec: Long = 300): List<Bar> =
+        rows.filter { (it.t + intervalSec) * 1000 <= nowMs }
 
     /** Same ordering as the web app: score, then volume ratio. */
     val signalOrder: Comparator<IntradaySignal> =

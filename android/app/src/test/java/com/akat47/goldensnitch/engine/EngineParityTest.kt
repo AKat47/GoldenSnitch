@@ -110,6 +110,7 @@ class EngineParityTest {
                 avgDailyVol = num(c, "avgDailyVol"),
                 niftyChange = num(c, "niftyChange"),
                 nowMs = nowMs,
+                entryAtMarketOnTrigger = false,   // the web app's levels
             )
             if (c.isNull("expected")) { assertNull("case $i should not signal", got); continue }
             val e = c.getJSONObject("expected")
@@ -145,6 +146,40 @@ class EngineParityTest {
             signals++
         }
         assertTrue("signals $signals", signals > 30)
+    }
+
+    @Test
+    fun triggerLevelsStartFromCurrentPrice() {
+        val f = fixture("intraday")
+        val nowMs = f.getLong("nowMs")
+        val cases = f.getJSONArray("cases")
+        var triggers = 0
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val rowsJ = c.getJSONArray("rows")
+            val rows = List(rowsJ.length()) { k ->
+                val r = rowsJ.getJSONArray(k)
+                Bar(r.getLong(0), r.getDouble(1), r.getDouble(2), r.getDouble(3), r.getDouble(4), r.getDouble(5))
+            }
+            val got = Intraday.scanSymbol(
+                "SYM$i", "SYM$i", rows, num(c, "prevClose"), num(c, "avgDailyVol"), num(c, "niftyChange"), nowMs,
+            ) ?: continue
+            if (got.entryState == "TRIGGER") {
+                triggers++
+                assertEquals("case $i entry = ltp", got.ltp, got.entry, 0.0)
+                if (got.isBull) assertTrue(got.sl < got.entry && got.t1 > got.entry && got.t2 > got.t1)
+                else assertTrue(got.sl > got.entry && got.t1 < got.entry && got.t2 < got.t1)
+                assertEquals("case $i rr", 2.0, got.rr, 0.02)
+            } else {
+                // Non-trigger states keep the web app's stop-order levels.
+                val web = Intraday.scanSymbol(
+                    "SYM$i", "SYM$i", rows, num(c, "prevClose"), num(c, "avgDailyVol"), num(c, "niftyChange"), nowMs,
+                    entryAtMarketOnTrigger = false,
+                )!!
+                assertEquals("case $i entry", web.entry, got.entry, 0.0)
+            }
+        }
+        assertTrue("triggers $triggers", triggers > 0)
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.akat47.goldensnitch.data.ScanRepository
 import com.akat47.goldensnitch.data.Store
 import com.akat47.goldensnitch.engine.Intraday
 import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.live.LiveHub
 import com.akat47.goldensnitch.notify.AlertEngine
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
@@ -19,9 +20,11 @@ import java.util.concurrent.TimeUnit
 /**
  * Runs about every 15 minutes (Android's minimum for periodic work):
  *  - 09:00–09:29 IST: pre-builds today's intraday universe
- *  - 09:30–15:30 IST: momentum scan + STRONG / TRIGGER alerts
+ *  - 09:30–15:30 IST: momentum scan + STRONG / TRIGGER alerts (Yahoo),
+ *    skipped while the Angel One live scanner is running
  *  - after 16:00 IST: one golden-cross scan per day + fresh-cross alerts
- * Weekends are skipped. On exchange holidays scans simply find no candles.
+ * Each run does at most one long job, so it stays inside WorkManager's
+ * 10-minute limit. Weekends are skipped; on holidays scans find no candles.
  */
 class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -38,12 +41,22 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val repo = ScanRepository(ctx)
         val wantsIntraday = settings.alertStrong || settings.alertTrigger
 
+        // The live scanner covers market hours on its own; a recent live scan means it's alive.
+        val lastLive = store.intraday.value?.takeIf { it.isLive }?.atMs ?: 0L
+        val liveRunning = LiveHub.status.value.active || now - lastLive < 12 * 60_000L
+
         return try {
-            if (wantsIntraday && mins in (9 * 60) until Intraday.NO_TRADE_END && store.universeForToday(now) == null) {
+            if (wantsIntraday && !liveRunning && mins in (9 * 60) until Intraday.NO_TRADE_END && store.universeForToday(now) == null) {
                 repo.buildUniverse()
+                return Result.success()
             }
-            if (wantsIntraday && mins in Intraday.NO_TRADE_END..Intraday.MARKET_CLOSE) {
-                val universe = store.universeForToday(now) ?: repo.buildUniverse()
+            if (wantsIntraday && !liveRunning && mins in Intraday.NO_TRADE_END..Intraday.MARKET_CLOSE) {
+                val universe = store.universeForToday(now)
+                if (universe == null) {
+                    // Building takes a few minutes; scan on the next run instead of risking the time limit.
+                    repo.buildUniverse()
+                    return Result.success()
+                }
                 if (universe.stocks.isNotEmpty()) {
                     val scan = repo.intradayScan(universe)
                     AlertEngine.onIntraday(ctx, scan)

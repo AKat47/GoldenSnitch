@@ -111,6 +111,9 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
     val goldenJob by vm.goldenJob.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val now by vm.clock.collectAsStateWithLifecycle()
+    val live by vm.live.collectAsStateWithLifecycle()
+    val angel by vm.angelCreds.collectAsStateWithLifecycle()
+    val angelCheck by vm.angelCheck.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.INTRADAY) }
     var detail by remember { mutableStateOf<Detail?>(null) }
@@ -174,6 +177,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onCancel = vm::cancelIntraday,
                     onOpen = { detail = Detail.Signal(it) },
                     contentPadding = padding,
+                    live = live,
                 )
                 Tab.GOLDEN -> GoldenScreen(
                     scan = golden,
@@ -212,6 +216,12 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                         if (!notificationsAllowed) askNotifications() else vm.sendTestAlert()
                     },
                     contentPadding = padding,
+                    angel = angel,
+                    angelCheck = angelCheck,
+                    live = live,
+                    onSaveAngel = vm::saveAngel,
+                    onTestAngel = vm::testAngel,
+                    onClearAngel = vm::clearAngel,
                 )
             }
         }

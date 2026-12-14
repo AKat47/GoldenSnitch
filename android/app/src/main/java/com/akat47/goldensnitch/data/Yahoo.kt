@@ -28,6 +28,9 @@ object Yahoo {
     /** 5-minute candles for the last two sessions. */
     suspend fun fiveMin(symbol: String): Chart? = chart("$symbol.NS", "interval=5m&range=2d")
 
+    /** 5-minute candles for today only (used to top up a cached two-day series). */
+    suspend fun fiveMinToday(symbol: String): Chart? = chart("$symbol.NS", "interval=5m&range=1d")
+
     /** NIFTY 50 index 5-minute candles for today. */
     suspend fun niftyToday(): Chart? = chart("^NSEI", "interval=5m&range=1d")
 
@@ -55,7 +58,7 @@ object Yahoo {
         try {
             conn.connectTimeout = 12_000
             conn.readTimeout = 15_000
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) GoldenSnitch/1.0")
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) GoldenSnitch/1.1")
             conn.setRequestProperty("Accept", "application/json")
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
