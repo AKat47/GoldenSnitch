@@ -191,7 +191,7 @@ private object Samples {
     }
 
     val signals = listOf(
-        sig("TATAMOTORS", "Tata Motors Limited", true, 90, "TRIGGER", 785.40, 2.31, 786.10, 779.95, 3.4, 1.62, 64.2, "breakout"),
+        sig("TMPV", "Tata Motors Passenger Vehicles Limited", true, 90, "TRIGGER", 785.40, 2.31, 785.40, 779.25, 3.4, 1.62, 64.2, "breakout"),
         sig("HDFCBANK", "HDFC Bank Limited", false, 82, "WAITING_ENTRY", 1712.35, -1.12, 1709.80, 1721.40, 2.2, -1.35, 41.0, "breakdown"),
         sig("PERSISTENT", "Persistent Systems Limited", true, 74, "DETECTED", 5480.00, 0.95, 5483.20, 5431.60, 1.7, 0.41, 61.8, "inside"),
         sig("BEL", "Bharat Electronics Limited", true, 85, "WAITING_ENTRY", 297.15, 1.84, 297.60, 294.10, 2.6, 1.10, 66.3, "breakout"),
@@ -218,8 +218,8 @@ private object Samples {
     }
 
     fun alerts(now: Long) = listOf(
-        AlertItem(now - 4 * 60_000L, "intraday", "TATAMOTORS", "⚡ BUY TATAMOTORS now · 90/100",
-            "Entry ₹786.10 · SL ₹779.95 · T1 ₹795.33 · Vol 3.4×"),
+        AlertItem(now - 4 * 60_000L, "intraday", "TMPV", "⚡ BUY TMPV now · 90/100",
+            "Entry ₹785.40 · SL ₹779.25 · T1 ₹794.63 · Vol 3.4×"),
         AlertItem(now - 26 * 60_000L, "intraday", "HDFCBANK", "🔥 HDFCBANK ▼ strong momentum · 82/100",
             "₹1,712.35 (−1.12%) · Vol 2.2× · RS −1.35%\nEntry ₹1,709.80 · SL ₹1,721.40 · T1 ₹1,692.40"),
         AlertItem(now - 18 * 3_600_000L, "golden", null, "✦ 3 fresh golden crosses",

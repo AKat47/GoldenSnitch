@@ -18,7 +18,7 @@ import java.io.File
 class LiveDataTest {
 
     private val tickers = listOf(
-        "RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN", "TATAMOTORS", "BHARTIARTL", "ITC", "LT",
+        "RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN", "TMPV", "BHARTIARTL", "ITC", "LT",
         "AXISBANK", "KOTAKBANK", "BAJFINANCE", "MARUTI", "SUNPHARMA", "TITAN", "ADANIENT", "ADANIPORTS", "WIPRO",
         "HCLTECH", "TECHM", "NTPC", "ONGC", "COALINDIA", "TATASTEEL", "JSWSTEEL", "HINDALCO", "BEL", "HAL",
         "IRCTC", "DLF", "TRENT", "TATAPOWER", "VEDL", "BANKBARODA", "PNB", "M&M", "BAJAJ-AUTO",
