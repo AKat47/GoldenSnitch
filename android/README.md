@@ -1,0 +1,29 @@
+# GoldenSnitch for Android
+
+A standalone Android version of the GoldenSnitch scanner. It runs on the phone itself: no server and no login.
+
+- **Intraday:** the momentum scanner v3 from the web app. It builds a universe each day (price above ₹100, 20-day turnover above ₹20 Cr, ATR between 1.5% and 8%). Stocks are scored 0–100 on volume, VWAP, relative strength vs NIFTY, ORB and EMA trend. Each signal moves through the states DETECTED → PULLBACK → TRIGGER.
+- **Golden cross:** checks every NSE EQ stock for a 50/200-day SMA crossover.
+- **Alerts:** sends notifications for STRONG signals (80+), BUY/SELL entry triggers and fresh golden crosses. A background job runs about every 15 minutes from 09:30 to 15:30 on weekdays. The golden-cross scan runs once after 16:00.
+
+Data comes from Yahoo Finance (which can be up to 15 minutes delayed) and NSE's `EQUITY_L.csv`. If NSE can't be reached, the app falls back to a bundled list.
+
+## Build
+
+CI builds the app: every push to the `android` branch runs `.github/workflows/android.yml`. The workflow runs the unit tests, builds a signed release APK and force-pushes the result to the `apk-builds` branch. That branch holds `GoldenSnitch.apk`, the build log, test results and screenshots of every screen.
+
+To build locally with Android Studio or the Android SDK installed (JDK 17, Gradle 8.11+):
+
+```
+cd android
+gradle assembleRelease   # → app/build/outputs/apk/release/app-release.apk
+gradle testDebugUnitTest # parity, screenshot and live-data tests
+```
+
+## Tests
+
+- `EngineParityTest` runs the Kotlin engines against fixtures produced by the original `api/*.js` code (`node android/tools/gen-fixtures.js`). The outputs must match exactly.
+- `ScreenshotTest` renders each screen to `app/build/screenshots/` using Robolectric and Roborazzi.
+- `LiveDataTest` runs the real NSE and Yahoo pipeline and writes `live-report.txt`. It never fails the build.
+
+The APK is signed with `app/goldensnitch.keystore` (password `goldensnitch`). The key is kept in the repo so new builds install over old ones. It is fine for sideloading, but don't use it for a Play Store release.
