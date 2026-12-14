@@ -1,0 +1,197 @@
+package com.akat47.goldensnitch
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.akat47.goldensnitch.data.AlertItem
+import com.akat47.goldensnitch.data.GoldenScan
+import com.akat47.goldensnitch.data.IntradayScan
+import com.akat47.goldensnitch.data.PriceHistory
+import com.akat47.goldensnitch.data.Settings
+import com.akat47.goldensnitch.data.UniverseCache
+import com.akat47.goldensnitch.engine.CrossEvent
+import com.akat47.goldensnitch.engine.GoldenResult
+import com.akat47.goldensnitch.engine.IntradaySignal
+import com.akat47.goldensnitch.ui.AlertsScreen
+import com.akat47.goldensnitch.ui.Detail
+import com.akat47.goldensnitch.ui.DetailContent
+import com.akat47.goldensnitch.ui.GoldenScreen
+import com.akat47.goldensnitch.ui.GoldenSnitchTheme
+import com.akat47.goldensnitch.ui.IntradayScreen
+import com.akat47.goldensnitch.ui.SettingsScreen
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.sin
+
+/**
+ * Renders the real screens with sample data to PNGs in build/screenshots/
+ * (published by CI) so the layout can be reviewed without a phone.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h860dp-xxhdpi")
+class ScreenshotTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    // Monday 2026-12-14, 11:45 IST
+    private val now = 1_797_228_900_000L
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        compose.setContent {
+            GoldenSnitchTheme {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/screenshots/$name.png")
+    }
+
+    @Test
+    fun intraday() = shot("1-intraday") {
+        AppScaffold(Tab.INTRADAY, unread = 2, onTab = {}) { p ->
+            IntradayScreen(
+                universe = Samples.universe(now), scan = Samples.intraday(now), job = null, now = now,
+                autoScan = true, onBuildUniverse = {}, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h860dp-xxhdpi-night")
+    fun intradayDark() = shot("2-intraday-dark") {
+        AppScaffold(Tab.INTRADAY, unread = 0, onTab = {}) { p ->
+            IntradayScreen(
+                universe = Samples.universe(now), scan = Samples.intraday(now), job = null, now = now,
+                autoScan = true, onBuildUniverse = {}, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p,
+            )
+        }
+    }
+
+    @Test
+    fun intradayEmpty() = shot("3-intraday-first-run") {
+        AppScaffold(Tab.INTRADAY, unread = 0, onTab = {}) { p ->
+            IntradayScreen(
+                universe = null, scan = null, job = null, now = now,
+                autoScan = true, onBuildUniverse = {}, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p,
+            )
+        }
+    }
+
+    @Test
+    fun golden() = shot("4-golden") {
+        AppScaffold(Tab.GOLDEN, unread = 0, onTab = {}) { p ->
+            GoldenScreen(Samples.golden(now), job = null, now = now, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p)
+        }
+    }
+
+    @Test
+    fun scanning() = shot("5-golden-scanning") {
+        AppScaffold(Tab.GOLDEN, unread = 0, onTab = {}) { p ->
+            GoldenScreen(
+                Samples.golden(now), job = JobState("Scanning NSE stocks…", com.akat47.goldensnitch.data.Progress(812, 2134, 197)),
+                now = now, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p,
+            )
+        }
+    }
+
+    @Test
+    fun detail() = shot("6-detail") {
+        Box(Modifier.fillMaxSize()) {
+            DetailContent(Detail.Signal(Samples.signals[0]), Samples.history(), loading = false)
+        }
+    }
+
+    @Test
+    fun alerts() = shot("7-alerts") {
+        AppScaffold(Tab.ALERTS, unread = 0, onTab = {}) { p ->
+            AlertsScreen(
+                Samples.alerts(now), notificationsAllowed = true, backgroundOn = true, now = now,
+                onAllowNotifications = {}, onOpenSettings = {}, onOpen = {}, onClear = {}, contentPadding = p,
+            )
+        }
+    }
+
+    @Test
+    fun settings() = shot("8-settings") {
+        AppScaffold(Tab.SETTINGS, unread = 0, onTab = {}) { p ->
+            SettingsScreen(Settings(), notificationsAllowed = true, onChange = {}, onAllowNotifications = {}, onTest = {}, contentPadding = p)
+        }
+    }
+}
+
+private object Samples {
+    fun sig(
+        t: String, n: String, bull: Boolean, score: Int, state: String, ltp: Double, chg: Double,
+        entry: Double, sl: Double, vol: Double, rs: Double, rsi: Double, orb: String,
+    ): IntradaySignal {
+        val risk = kotlin.math.abs(entry - sl)
+        val dir = if (bull) 1 else -1
+        return IntradaySignal(
+            ticker = t, name = n, ltp = ltp, changePct = chg, gapPct = chg / 3, vwap = ltp * (1 - dir * 0.004),
+            vwapStatus = if (bull) "above" else "below", ema9 = ltp * (1 - dir * 0.002), ema21 = ltp * (1 - dir * 0.005),
+            ema50 = ltp * (1 - dir * 0.01), emaTrend = if (bull) "bull" else "bear", rsi = rsi, atr = risk,
+            atrPct = risk / ltp * 100, volRatio = vol, volume = 182_000.0, rs = rs, orbHigh = ltp * 0.99, orbLow = ltp * 0.975,
+            orbStatus = orb, score = score, signalType = if (score >= 80) "STRONG" else "WATCH",
+            direction = if (bull) "BULL" else "BEAR", entryState = state,
+            tradeSignal = if (state == "TRIGGER") (if (bull) "BUY" else "SELL") else null,
+            volExceptional = vol >= 3, entry = entry, sl = sl, t1 = entry + dir * 1.5 * risk, t2 = entry + dir * 2 * risk,
+            rr = 2.0, candles = 30,
+        )
+    }
+
+    val signals = listOf(
+        sig("TATAMOTORS", "Tata Motors Limited", true, 90, "TRIGGER", 785.40, 2.31, 786.10, 779.95, 3.4, 1.62, 64.2, "breakout"),
+        sig("HDFCBANK", "HDFC Bank Limited", false, 82, "WAITING_ENTRY", 1712.35, -1.12, 1709.80, 1721.40, 2.2, -1.35, 41.0, "breakdown"),
+        sig("PERSISTENT", "Persistent Systems Limited", true, 74, "DETECTED", 5480.00, 0.95, 5483.20, 5431.60, 1.7, 0.41, 61.8, "inside"),
+        sig("BEL", "Bharat Electronics Limited", true, 85, "WAITING_ENTRY", 297.15, 1.84, 297.60, 294.10, 2.6, 1.10, 66.3, "breakout"),
+    )
+
+    fun universe(now: Long) = UniverseCache("2026-12-14", now - 2 * 3_600_000L - 37 * 60_000L, 2134, List(248) {
+        com.akat47.goldensnitch.engine.UniverseStock("S$it", "Stock $it", 500.0, 2.1, 10.0, 45.0, 1_000_000)
+    })
+
+    fun intraday(now: Long) = IntradayScan(now - 3 * 60_000L, 0.38, 248, 2, false, signals)
+
+    fun golden(now: Long): GoldenScan {
+        fun g(t: String, n: String, golden: Boolean, days: Int?, pct: Double?, ltp: Double, s50: Double, s200: Double) =
+            GoldenResult(t, n, golden, s50, s200, (s50 - s200) / s200 * 100,
+                days?.let { CrossEvent("2026-12-${14 - it}", golden, ltp / (1 + (pct ?: 0.0) / 100)) }, days, pct, ltp, "2026-12-14")
+        return GoldenScan(now - 18 * 3_600_000L, 2134, 11, listOf(
+            g("TATAPOWER", "Tata Power Company Limited", true, 0, 0.8, 412.35, 398.20, 397.95),
+            g("IRCTC", "Indian Railway Catering And Tourism Corporation Limited", true, 2, 3.1, 812.90, 774.10, 772.40),
+            g("DLF", "DLF Limited", true, 4, -1.2, 845.15, 820.55, 818.90),
+            g("COALINDIA", "Coal India Limited", true, 5, 2.4, 396.70, 389.30, 385.10),
+            g("INFY", "Infosys Limited", true, 47, 9.8, 1888.25, 1790.00, 1702.45),
+            g("ASIANPAINT", "Asian Paints Limited", false, 12, -4.6, 2310.40, 2402.10, 2455.80),
+        ))
+    }
+
+    fun alerts(now: Long) = listOf(
+        AlertItem(now - 4 * 60_000L, "intraday", "TATAMOTORS", "⚡ BUY TATAMOTORS now · 90/100",
+            "Entry ₹786.10 · SL ₹779.95 · T1 ₹795.33 · Vol 3.4×"),
+        AlertItem(now - 26 * 60_000L, "intraday", "HDFCBANK", "🔥 HDFCBANK ▼ strong momentum · 82/100",
+            "₹1,712.35 (−1.12%) · Vol 2.2× · RS −1.35%\nEntry ₹1,709.80 · SL ₹1,721.40 · T1 ₹1,692.40"),
+        AlertItem(now - 18 * 3_600_000L, "golden", null, "✦ 3 fresh golden crosses",
+            "TATAPOWER · crossed today · +0.8%\nIRCTC · crossed 2 days ago · +3.1%\nDLF · crossed 4 days ago · −1.2%"),
+    )
+
+    fun history(): PriceHistory {
+        val n = 30
+        val closes = List(n) { 768.0 + it * 0.55 + 4 * sin(it / 3.0) }
+        val vwap = List<Double?>(n) { 770.0 + it * 0.33 }
+        val ema = List<Double?>(n) { i -> if (i < 8) null else closes[i] - 1.6 }
+        return PriceHistory(closes, "09:15", "11:40", mapOf("VWAP" to vwap, "EMA 9" to ema))
+    }
+}

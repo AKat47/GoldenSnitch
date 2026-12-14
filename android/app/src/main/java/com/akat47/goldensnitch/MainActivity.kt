@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -159,35 +160,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
         vm.consumeMessage()
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                        icon = {
-                            when (t) {
-                                Tab.INTRADAY -> Icon(painterResource(R.drawable.ic_trending), contentDescription = null)
-                                Tab.GOLDEN -> Icon(Icons.Filled.Star, contentDescription = null)
-                                Tab.ALERTS -> BadgedBox(badge = {
-                                    val unread = alerts.size - seenAlerts
-                                    if (unread > 0 && tab != Tab.ALERTS) Badge { Text(if (unread > 9) "9+" else unread.toString()) }
-                                }) { Icon(Icons.Filled.Notifications, contentDescription = null) }
-                                Tab.SETTINGS -> Icon(Icons.Filled.Settings, contentDescription = null)
-                            }
-                        },
-                    )
-                }
-            }
-        },
-    ) { padding ->
+    AppScaffold(tab, unread = alerts.size - seenAlerts, onTab = { tab = it }, snackbar = snackbar) { padding ->
         Box(Modifier.fillMaxSize()) {
             when (tab) {
                 Tab.INTRADAY -> IntradayScreen(
@@ -249,3 +222,42 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
     }
 }
 
+/** Bottom-nav shell, separate from state so screenshot tests can render it. */
+@Composable
+fun AppScaffold(
+    tab: Tab,
+    unread: Int,
+    onTab: (Tab) -> Unit,
+    snackbar: SnackbarHostState? = null,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    Scaffold(
+        snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { onTab(t) },
+                        label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                        icon = {
+                            when (t) {
+                                Tab.INTRADAY -> Icon(painterResource(R.drawable.ic_trending), contentDescription = null)
+                                Tab.GOLDEN -> Icon(Icons.Filled.Star, contentDescription = null)
+                                Tab.ALERTS -> BadgedBox(badge = {
+                                    if (unread > 0 && tab != Tab.ALERTS) Badge { Text(if (unread > 9) "9+" else unread.toString()) }
+                                }) { Icon(Icons.Filled.Notifications, contentDescription = null) }
+                                Tab.SETTINGS -> Icon(Icons.Filled.Settings, contentDescription = null)
+                            }
+                        },
+                    )
+                }
+            }
+        },
+        content = content,
+    )
+}

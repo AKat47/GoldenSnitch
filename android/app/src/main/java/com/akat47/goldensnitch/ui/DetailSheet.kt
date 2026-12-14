@@ -62,53 +62,56 @@ fun DetailSheet(
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-        ) {
-            when (detail) {
-                is Detail.Signal -> SignalHeader(detail.s)
-                is Detail.Cross -> CrossHeader(detail.r)
-            }
-            Spacer(Modifier.height(16.dp))
+        DetailContent(detail, history, loading, Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding())
+    }
+}
 
-            Box(Modifier.fillMaxWidth().height(270.dp), contentAlignment = Alignment.Center) {
-                val h = history
-                when {
-                    loading -> CircularProgressIndicator()
-                    h == null -> Text("Chart unavailable right now", color = LocalGs.current.muted)
-                    else -> HistoryChart(detail, h)
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(Modifier.height(12.dp))
-            when (detail) {
-                is Detail.Signal -> SignalStats(detail.s)
-                is Detail.Cross -> CrossStats(detail.r)
-            }
-
-            Spacer(Modifier.height(18.dp))
-            val context = LocalContext.current
-            OutlinedButton(
-                onClick = {
-                    val url = "https://www.tradingview.com/chart/?symbol=NSE:${detail.ticker}"
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Open in TradingView") }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Prices from Yahoo Finance, which can lag NSE by up to 15 minutes. Not investment advice.",
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalGs.current.muted,
-            )
+/** Sheet body — stateless so it can be screenshot-tested. */
+@Composable
+fun DetailContent(detail: Detail, history: PriceHistory?, loading: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 24.dp),
+    ) {
+        when (detail) {
+            is Detail.Signal -> SignalHeader(detail.s)
+            is Detail.Cross -> CrossHeader(detail.r)
         }
+        Spacer(Modifier.height(16.dp))
+
+        Box(Modifier.fillMaxWidth().height(270.dp), contentAlignment = Alignment.Center) {
+            when {
+                loading -> CircularProgressIndicator()
+                history == null -> Text("Chart unavailable right now", color = LocalGs.current.muted)
+                else -> HistoryChart(detail, history)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(12.dp))
+        when (detail) {
+            is Detail.Signal -> SignalStats(detail.s)
+            is Detail.Cross -> CrossStats(detail.r)
+        }
+
+        Spacer(Modifier.height(18.dp))
+        val context = LocalContext.current
+        OutlinedButton(
+            onClick = {
+                val url = "https://www.tradingview.com/chart/?symbol=NSE:${detail.ticker}"
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Open in TradingView") }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Prices from Yahoo Finance, which can lag NSE by up to 15 minutes. Not investment advice.",
+            style = MaterialTheme.typography.bodySmall,
+            color = LocalGs.current.muted,
+        )
     }
 }
 

@@ -50,6 +50,7 @@ jobs:
           grep -nE '^e: |error:|FAILED|What went wrong|Exception|> Task .*FAILED' build.log | head -200 > /tmp/out/errors.txt || true
           cp android/app/build/outputs/apk/release/*.apk /tmp/out/GoldenSnitch.apk 2>/dev/null || true
           if [ -d android/app/build/test-results ]; then cp -r android/app/build/test-results /tmp/out/test-results; fi
+          if [ -d android/app/build/screenshots ]; then cp -r android/app/build/screenshots /tmp/out/screenshots; fi
           echo "${{ steps.build.outcome }}" > /tmp/out/STATUS
           echo "$GITHUB_SHA" > /tmp/out/SOURCE_SHA
           cd /tmp/out
