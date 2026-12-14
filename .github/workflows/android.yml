@@ -1,0 +1,72 @@
+name: Android APK
+
+on:
+  push:
+    branches: [android]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Unit tests + release APK
+        id: build
+        continue-on-error: true
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace testDebugUnitTest assembleRelease 2>&1 | tee ../build.log
+
+      # Publish the APK (or the failure log) to the apk-builds branch so the
+      # result can be fetched with plain git. The branch is force-pushed with
+      # a single commit each time, so it never accumulates history.
+      - name: Publish to apk-builds branch
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          cp build.log /tmp/out/build.log || true
+          grep -nE '^e: |error:|FAILED|What went wrong|Exception|> Task .*FAILED' build.log | head -200 > /tmp/out/errors.txt || true
+          cp android/app/build/outputs/apk/release/*.apk /tmp/out/GoldenSnitch.apk 2>/dev/null || true
+          if [ -d android/app/build/test-results ]; then cp -r android/app/build/test-results /tmp/out/test-results; fi
+          echo "${{ steps.build.outcome }}" > /tmp/out/STATUS
+          echo "$GITHUB_SHA" > /tmp/out/SOURCE_SHA
+          cd /tmp/out
+          git init -q -b apk-builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "APK build for ${GITHUB_SHA::7}: ${{ steps.build.outcome }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-builds
+
+      - name: Upload APK artifact
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GoldenSnitch-apk
+          path: android/app/build/outputs/apk/release/*.apk
+
+      - name: Fail if build failed
+        if: steps.build.outcome != 'success'
+        run: exit 1
