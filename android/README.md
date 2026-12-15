@@ -2,9 +2,9 @@
 
 A standalone Android version of the GoldenSnitch scanner. It runs on the phone itself: no server and no login.
 
-- **Intraday:** the momentum scanner v3 from the web app. It builds a universe each day (price above ₹100, 20-day turnover above ₹20 Cr, ATR between 1.5% and 8%). Stocks are scored 0–100 on volume, VWAP, relative strength vs NIFTY, ORB and EMA trend. Each signal moves through the states DETECTED → PULLBACK → TRIGGER.
+- **Intraday:** the momentum scanner v3 from the web app. It builds a universe each day (price above ₹100, 20-day turnover above ₹20 Cr, ATR between 1.5% and 8%). Stocks are scored 0–100 on volume, VWAP, relative strength vs NIFTY, ORB and EMA trend. Each signal moves through the states DETECTED → PULLBACK → TRIGGER. On top of the web app's rules, the app: uses NSE's official open for the opening range and gap (feeds often miss the opening auction print), needs 3 closes on the signal's side of VWAP, shows change vs yesterday's close, and stops new signals and alerts at 14:45.
 - **Golden cross:** checks every NSE EQ stock for a 50/200-day SMA crossover.
-- **Alerts:** sends notifications for STRONG signals (80+), BUY/SELL entry triggers and fresh golden crosses. A background job runs about every 15 minutes from 09:30 to 15:30 on weekdays. The golden-cross scan runs once after 16:00.
+- **Alerts:** sends notifications for STRONG signals (80+), BUY/SELL entry triggers and fresh golden crosses. A background job runs about every 15 minutes from 09:30 to 14:45 on weekdays. The golden-cross scan runs once after 16:00.
 
 - **Live mode (Angel One):** add your Angel One client code, MPIN, SmartAPI key and TOTP secret in Settings and turn on live mode. From 09:00 on weekdays a foreground service logs in, loads about five days of 5-minute candles per universe stock from SmartAPI, then streams prices over SmartAPI WebSocket 2.0 and builds 5-minute candles on the phone. The scan runs as each candle closes (09:35 → 15:30), so alerts arrive within seconds. After a dropped connection it reloads the missed candles before scanning again. The login details are encrypted with a hardware-backed Android Keystore key, and app backup is off.
 

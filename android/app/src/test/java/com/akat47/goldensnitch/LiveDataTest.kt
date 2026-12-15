@@ -96,6 +96,19 @@ class LiveDataTest {
                     )
                 }
                 log("Summary: $ok/${tickers.size} fetched · $qualified in universe · $golden golden · $signals signals")
+
+                // Official open check (LALITHAA, 15 Dec 2026: NSE open = high = 297.70, low 283.55, close 296.50).
+                for (t in listOf("LALITHAA", "RELIANCE", "HDFCBANK")) {
+                    val day = Yahoo.daily(t, 7)?.bars?.lastOrNull()
+                    val five = Yahoo.fiveMin(t)?.bars.orEmpty()
+                    val dayDate = day?.let { Ist.dateStr(it.t * 1000) }
+                    val first = five.firstOrNull { Ist.dateStr(it.t * 1000) == dayDate }
+                    val orb = five.filter { Ist.dateStr(it.t * 1000) == dayDate && Ist.minsOf(it.t * 1000) < Intraday.NO_TRADE_END }
+                    log(
+                        "Official open $t $dayDate: Yahoo daily O ${day?.open} H ${day?.high} L ${day?.low} C ${day?.close} · " +
+                            "5m first open ${first?.open} · 5m opening-range high ${orb.maxOfOrNull { it.high }}"
+                    )
+                }
             }
         } catch (e: Exception) {
             log("Pipeline: FAILED ${e.javaClass.simpleName}: ${e.message}")

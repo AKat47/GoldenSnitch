@@ -146,6 +146,11 @@ fun IntradayScreen(
             }
         }
 
+        val reviewOnly = shown.reviewOnly
+        if (reviewOnly && shown === scanToday) {
+            item { CutoffBanner(Ist.hhmm(shown.atMs)) }
+        }
+
         if (filtered.isEmpty()) {
             item {
                 EmptyState(
@@ -155,7 +160,7 @@ fun IntradayScreen(
                 )
             }
         } else {
-            items(filtered, key = { it.ticker }) { s -> SignalCard(s) { onOpen(s) } }
+            items(filtered, key = { it.ticker }) { s -> SignalCard(s, reviewOnly) { onOpen(s) } }
         }
     }
 }
@@ -180,6 +185,7 @@ private fun MarketStrip(market: Market, nifty: Double?, scan: IntradayScan?, now
         }
         when (market) {
             Market.OPEN -> Pill("● Market open", gs.up, gs.upContainer)
+            Market.ENTRIES_CLOSED -> Pill("Entries closed", gs.gold, gs.goldContainer)
             Market.NO_TRADE -> Pill("● No-trade window", gs.gold, gs.goldContainer)
             Market.PRE_OPEN -> Pill("Pre-open", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
             Market.CLOSED -> Pill("Market closed", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
@@ -279,10 +285,10 @@ private fun UniverseCard(universe: UniverseCache?, onBuild: () -> Unit, onScan: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SignalCard(s: IntradaySignal, onClick: () -> Unit) {
+fun SignalCard(s: IntradaySignal, reviewOnly: Boolean = false, onClick: () -> Unit) {
     val gs = LocalGs.current
     val dirColor = if (s.isBull) gs.up else gs.down
-    GsCard(onClick = onClick, accent = if (s.isTrigger) dirColor.copy(alpha = 0.55f) else null) {
+    GsCard(onClick = onClick, accent = if (s.isTrigger && !reviewOnly) dirColor.copy(alpha = 0.55f) else null) {
         Column(Modifier.padding(16.dp)) {
             // Row 1: ticker, direction, score
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -312,12 +318,14 @@ fun SignalCard(s: IntradaySignal, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(Fmt.price(s.ltp), style = MaterialTheme.typography.titleLarge.merge(Numbers))
                 Spacer(Modifier.width(8.dp))
+                // Change vs yesterday's close, like every broker app shows it.
+                val change = s.dayChangePct ?: s.changePct
                 Text(
-                    Fmt.pct(s.changePct), style = MaterialTheme.typography.titleSmall.merge(Numbers),
-                    color = if (s.changePct >= 0) gs.up else gs.down,
+                    Fmt.pct(change), style = MaterialTheme.typography.titleSmall.merge(Numbers),
+                    color = if (change >= 0) gs.up else gs.down,
                 )
                 Spacer(Modifier.weight(1f))
-                StateBadge(s)
+                StateBadge(s, reviewOnly)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -343,8 +351,12 @@ fun SignalCard(s: IntradaySignal, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StateBadge(s: IntradaySignal) {
+private fun StateBadge(s: IntradaySignal, reviewOnly: Boolean) {
     val gs = LocalGs.current
+    if (reviewOnly) {
+        Pill("After 14:45 · no entry", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+        return
+    }
     when (s.entryState) {
         "TRIGGER" -> Pill(
             "⚡ ${s.tradeSignal ?: "TRIGGER"} NOW",
@@ -353,5 +365,22 @@ private fun StateBadge(s: IntradaySignal) {
         )
         "WAITING_ENTRY" -> Pill("⏳ Pullback", gs.gold, gs.goldContainer)
         else -> Pill("◎ Detected", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+    }
+}
+
+/** Shown on scans after the 14:45 cut-off. */
+@Composable
+private fun CutoffBanner(scanTime: String) {
+    val gs = LocalGs.current
+    GsCard(accent = gs.gold) {
+        Column(Modifier.padding(16.dp)) {
+            Text("No new entries after 14:45", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "This scan ran at $scanTime. Brokers square off intraday positions from about 15:15, " +
+                    "so there's no time left for a new trade. These signals are for review only and send no alerts.",
+                style = MaterialTheme.typography.bodySmall, color = gs.muted,
+            )
+        }
     }
 }

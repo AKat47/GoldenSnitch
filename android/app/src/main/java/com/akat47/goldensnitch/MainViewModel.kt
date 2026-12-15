@@ -30,7 +30,8 @@ import kotlinx.coroutines.launch
 /** What a running job is doing, for progress bars. */
 data class JobState(val label: String, val progress: Progress? = null)
 
-enum class Market { PRE_OPEN, NO_TRADE, OPEN, CLOSED, WEEKEND }
+/** OPEN = new entries allowed (09:30–14:45); ENTRIES_CLOSED = 14:45–15:30, market still trading. */
+enum class Market { PRE_OPEN, NO_TRADE, OPEN, ENTRIES_CLOSED, CLOSED, WEEKEND }
 
 fun marketNow(nowMs: Long = System.currentTimeMillis()): Market {
     if (!Ist.isWeekday(nowMs)) return Market.WEEKEND
@@ -38,7 +39,8 @@ fun marketNow(nowMs: Long = System.currentTimeMillis()): Market {
     return when {
         m < Intraday.MARKET_OPEN -> Market.PRE_OPEN
         m < Intraday.NO_TRADE_END -> Market.NO_TRADE
-        m <= Intraday.MARKET_CLOSE -> Market.OPEN
+        m <= Intraday.NEW_ENTRY_CUTOFF -> Market.OPEN
+        m <= Intraday.MARKET_CLOSE -> Market.ENTRIES_CLOSED
         else -> Market.CLOSED
     }
 }

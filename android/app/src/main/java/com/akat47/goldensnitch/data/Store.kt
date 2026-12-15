@@ -3,6 +3,7 @@ package com.akat47.goldensnitch.data
 import android.content.Context
 import com.akat47.goldensnitch.engine.CrossEvent
 import com.akat47.goldensnitch.engine.GoldenResult
+import com.akat47.goldensnitch.engine.Intraday
 import com.akat47.goldensnitch.engine.IntradaySignal
 import com.akat47.goldensnitch.engine.Ist
 import com.akat47.goldensnitch.engine.UniverseStock
@@ -36,6 +37,9 @@ data class IntradayScan(
     val source: String = SOURCE_YAHOO,
 ) {
     val isLive: Boolean get() = source == SOURCE_ANGEL
+
+    /** Scanned after the 14:45 cut-off: shown for review, never alerted or traded. */
+    val reviewOnly: Boolean get() = !noTradeWindow && Ist.minsOf(atMs) > Intraday.NEW_ENTRY_CUTOFF
 
     companion object {
         const val SOURCE_YAHOO = "yahoo"
@@ -232,6 +236,7 @@ class Store private constructor(private val context: Context) {
             put("entryState", s.entryState); put("tradeSignal", s.tradeSignal ?: JSONObject.NULL)
             put("volExceptional", s.volExceptional); put("entry", s.entry); put("sl", s.sl)
             put("t1", s.t1); put("t2", s.t2); put("rr", s.rr); put("candles", s.candles)
+            putNum("dayChangePct", s.dayChangePct)
         }
 
         fun signalFrom(j: JSONObject) = IntradaySignal(
@@ -247,6 +252,7 @@ class Store private constructor(private val context: Context) {
             volExceptional = j.getBoolean("volExceptional"), entry = j.getDouble("entry"),
             sl = j.getDouble("sl"), t1 = j.getDouble("t1"), t2 = j.getDouble("t2"),
             rr = j.getDouble("rr"), candles = j.getInt("candles"),
+            dayChangePct = j.optNum("dayChangePct"),
         )
 
         fun intradayJson(s: IntradayScan) = JSONObject().apply {

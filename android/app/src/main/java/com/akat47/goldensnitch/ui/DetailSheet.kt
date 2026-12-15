@@ -41,7 +41,7 @@ import com.akat47.goldensnitch.engine.IntradaySignal
 
 sealed interface Detail {
     val ticker: String
-    data class Signal(val s: IntradaySignal) : Detail { override val ticker get() = s.ticker }
+    data class Signal(val s: IntradaySignal, val reviewOnly: Boolean = false) : Detail { override val ticker get() = s.ticker }
     data class Cross(val r: GoldenResult) : Detail { override val ticker get() = r.ticker }
 }
 
@@ -93,7 +93,7 @@ fun DetailContent(detail: Detail, history: PriceHistory?, loading: Boolean, modi
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(12.dp))
         when (detail) {
-            is Detail.Signal -> SignalStats(detail.s)
+            is Detail.Signal -> SignalStats(detail.s, detail.reviewOnly)
             is Detail.Cross -> CrossStats(detail.r)
         }
 
@@ -164,7 +164,8 @@ private fun SignalHeader(s: IntradaySignal) {
     Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(Fmt.price(s.ltp), style = MaterialTheme.typography.titleLarge.merge(Numbers))
-        Text(Fmt.pct(s.changePct), style = MaterialTheme.typography.titleMedium.merge(Numbers), color = if (s.changePct >= 0) gs.up else gs.down)
+        val change = s.dayChangePct ?: s.changePct
+        Text(Fmt.pct(change), style = MaterialTheme.typography.titleMedium.merge(Numbers), color = if (change >= 0) gs.up else gs.down)
         Spacer(Modifier.weight(1f))
         Pill(if (s.isBull) "▲ BULL" else "▼ BEAR", dirColor, if (s.isBull) gs.upContainer else gs.downContainer)
     }
@@ -172,7 +173,7 @@ private fun SignalHeader(s: IntradaySignal) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SignalStats(s: IntradaySignal) {
+private fun SignalStats(s: IntradaySignal, reviewOnly: Boolean) {
     val gs = LocalGs.current
     Text("Trade plan", style = MaterialTheme.typography.titleSmall)
     Spacer(Modifier.height(8.dp))
@@ -200,12 +201,15 @@ private fun SignalStats(s: IntradaySignal) {
         MetricChip("RSI", s.rsi?.let { Fmt.num(it, 1) } ?: "—")
         MetricChip("EMA trend", s.emaTrend.replace('-', ' '))
         MetricChip("Gap", Fmt.pct(s.gapPct))
+        MetricChip("Since open", Fmt.pct(s.changePct), if (s.changePct >= 0) gs.up else gs.down)
     }
     Spacer(Modifier.height(12.dp))
-    Text(stateExplainer(s), style = MaterialTheme.typography.bodyMedium, color = gs.muted)
+    Text(stateExplainer(s, reviewOnly), style = MaterialTheme.typography.bodyMedium, color = gs.muted)
 }
 
-fun stateExplainer(s: IntradaySignal): String = when (s.entryState) {
+fun stateExplainer(s: IntradaySignal, reviewOnly: Boolean = false): String = if (reviewOnly) {
+    "Found after the 14:45 cut-off — too late for a new intraday trade. Shown for review only."
+} else when (s.entryState) {
     "TRIGGER" -> "Entry triggered: price pulled back to EMA 9 / VWAP and has now broken the previous candle's ${if (s.isBull) "high" else "low"}."
     "WAITING_ENTRY" -> "Waiting for entry: price is near EMA 9 / VWAP. A break of the previous candle's ${if (s.isBull) "high" else "low"} triggers the trade."
     else -> "Detected: momentum is there but price hasn't pulled back yet — don't chase."

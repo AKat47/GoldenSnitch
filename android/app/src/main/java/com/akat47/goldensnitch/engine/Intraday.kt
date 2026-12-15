@@ -49,6 +49,8 @@ data class IntradaySignal(
     val t2: Double,
     val rr: Double,
     val candles: Int,
+    /** % change vs yesterday's close — what brokers show next to the price. */
+    val dayChangePct: Double? = null,
 ) {
     val isStrong get() = signalType == "STRONG"
     val isBull get() = direction == "BULL"
@@ -64,6 +66,10 @@ object Intraday {
     const val MARKET_OPEN = 9 * 60 + 15      // 09:15 IST
     const val NO_TRADE_END = 9 * 60 + 30     // 09:30 IST
     const val MARKET_CLOSE = 15 * 60 + 30    // 15:30 IST
+    /** No new entries or alerts after 14:45 IST — brokers square off intraday positions from ~15:15. */
+    const val NEW_ENTRY_CUTOFF = 14 * 60 + 45
+    /** Candles a stock must close on the same side of VWAP before it counts as a signal (app default). */
+    const val MIN_CANDLES_ON_SIDE = 3
 
     /** Pre-market filter on ~65 days of daily candles. */
     fun qualify(ticker: String, name: String, rows: List<Bar>): UniverseStock? {
@@ -100,11 +106,11 @@ object Intraday {
         )
     }
 
-    /** NIFTY % change since today's open from 5-minute candles. */
-    fun niftyChange(rows: List<Bar>): Double? {
+    /** NIFTY % change since today's open, using the exchange's official open when known. */
+    fun niftyChange(rows: List<Bar>, officialOpen: Double? = null): Double? {
         if (rows.isEmpty()) return null
         val first = rows.first()
-        val open = if (first.open.truthy()) first.open else first.close
+        val open = if (officialOpen.truthy()) officialOpen!! else if (first.open.truthy()) first.open else first.close
         val current = rows.last().close
         return if (open.truthy()) (current - open) / open * 100 else 0.0
     }
@@ -124,6 +130,14 @@ object Intraday {
         minPrice: Double = 50.0,
         minAtrPct: Double = 0.5,
         entryAtMarketOnTrigger: Boolean = true,
+        /**
+         * NSE's official open price for today. Feeds often miss the opening
+         * auction print, so the first candle's open (and the opening range)
+         * can be wrong without it. Null keeps the web app's behaviour.
+         */
+        officialOpen: Double? = null,
+        /** Require this many consecutive candles on the signal's side of VWAP (0 = web app behaviour). */
+        minCandlesOnSide: Int = 0,
     ): IntradaySignal? {
         if (rows.size < 15) return null
         val today = Ist.dateStr(nowMs)
@@ -187,9 +201,11 @@ object Intraday {
         var orbLow: Double? = null
         var orbBreakout = false
         var orbBreakdown = false
+        val official = if (officialOpen.truthy()) officialOpen!! else null
         if (orbCandles.isNotEmpty()) {
-            val hi = orbCandles.maxOf { it.high }
-            val lo = orbCandles.minOf { it.low }
+            // The opening auction print belongs to the opening range even when the feed's candles miss it.
+            val hi = if (official != null) max(orbCandles.maxOf { it.high }, official) else orbCandles.maxOf { it.high }
+            val lo = if (official != null) min(orbCandles.minOf { it.low }, official) else orbCandles.minOf { it.low }
             orbHigh = hi
             orbLow = lo
             val volConfirmed = avgVol > 0 && tVolumes[tn] >= 2 * avgVol
@@ -197,7 +213,7 @@ object Intraday {
             if (ltp < lo && volConfirmed) orbBreakdown = true
         }
 
-        val todayOpen = if (tOpens[0].truthy()) tOpens[0] else tCloses[0]
+        val todayOpen = official ?: if (tOpens[0].truthy()) tOpens[0] else tCloses[0]
         val gapPct = if (prevClose.truthy()) (todayOpen - prevClose!!) / prevClose * 100 else 0.0
         val changePct = if (todayOpen.truthy()) (ltp - todayOpen) / todayOpen * 100 else 0.0
 
@@ -216,6 +232,14 @@ object Intraday {
         val isBull = aboveVWAP && ema9g21
         val isBear = belowVWAP && !ema9g21
         if (!isBull && !isBear) return null
+
+        // Optional persistence check: a 1–2 candle poke above/below VWAP isn't a trend yet.
+        if (minCandlesOnSide > 0) {
+            var onSide = 0
+            var i = tn
+            while (i >= 0 && (if (isBull) tCloses[i] > vwapArr[i] else tCloses[i] < vwapArr[i])) { onSide++; i-- }
+            if (onSide < minCandlesOnSide) return null
+        }
 
         if (curRSI != null && (curRSI > 80 || curRSI < 20)) return null
 
@@ -355,6 +379,7 @@ object Intraday {
             t2 = t2,
             rr = rr,
             candles = todayRows.size,
+            dayChangePct = if (prevClose.truthy()) ((ltp - prevClose!!) / prevClose * 100).r2() else null,
         )
     }
 

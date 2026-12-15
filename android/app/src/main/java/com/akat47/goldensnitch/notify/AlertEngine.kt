@@ -20,7 +20,8 @@ object AlertEngine {
     fun onIntraday(context: Context, scan: IntradayScan) {
         val store = Store.get(context)
         val s = store.settings.value
-        if (scan.noTradeWindow || scan.signals.isEmpty()) return
+        // Nothing before 09:30, and nothing new after the 14:45 cut-off.
+        if (scan.noTradeWindow || scan.reviewOnly || scan.signals.isEmpty()) return
 
         // Triggers first so a stock that is both STRONG and triggering gets the BUY/SELL alert.
         val candidates = buildList {

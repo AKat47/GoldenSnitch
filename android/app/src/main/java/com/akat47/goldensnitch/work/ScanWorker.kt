@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Runs about every 15 minutes (Android's minimum for periodic work):
  *  - 09:00–09:29 IST: pre-builds today's intraday universe
- *  - 09:30–15:30 IST: momentum scan + STRONG / TRIGGER alerts (Yahoo),
+ *  - 09:30–14:45 IST: momentum scan + STRONG / TRIGGER alerts (Yahoo),
  *    skipped while the Angel One live scanner is running
  *  - after 16:00 IST: one golden-cross scan per day + fresh-cross alerts
  * Each run does at most one long job, so it stays inside WorkManager's
@@ -50,7 +50,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 repo.buildUniverse()
                 return Result.success()
             }
-            if (wantsIntraday && !liveRunning && mins in Intraday.NO_TRADE_END..Intraday.MARKET_CLOSE) {
+            if (wantsIntraday && !liveRunning && mins in Intraday.NO_TRADE_END..Intraday.NEW_ENTRY_CUTOFF) {
                 val universe = store.universeForToday(now)
                 if (universe == null) {
                     // Building takes a few minutes; scan on the next run instead of risking the time limit.

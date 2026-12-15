@@ -121,7 +121,7 @@ fun SettingsScreen(
                 Column {
                     ToggleRow(
                         "Scan in the background",
-                        "About every 15 minutes, 09:30–15:30 on weekdays, plus one golden-cross scan after 4 PM. Uses roughly 40–60 MB of data per trading day.",
+                        "About every 15 minutes, 09:30–14:45 on weekdays, plus one golden-cross scan after 4 PM. Uses roughly 40–60 MB of data per trading day.",
                         settings.background,
                     ) { v -> onChange { it.copy(background = v) } }
                     Divider()
@@ -252,7 +252,7 @@ private fun AngelCard(
                 Divider()
                 ToggleRow(
                     "Live mode in market hours",
-                    "Starts at 09:00 on weekdays, streams prices for today's universe and scans at every 5-minute candle close until 15:30. " +
+                    "Starts at 09:00 on weekdays, streams prices for today's universe and scans at every 5-minute candle close until 14:45 (no new entries after that). " +
                         "Shows an ongoing notification while it runs.",
                     liveMode,
                     onLiveMode,

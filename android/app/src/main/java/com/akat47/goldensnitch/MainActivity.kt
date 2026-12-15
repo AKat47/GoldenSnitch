@@ -149,7 +149,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
         tab = r.first
         val ticker = r.second
         if (ticker != null) {
-            intraday?.signals?.firstOrNull { it.ticker == ticker }?.let { detail = Detail.Signal(it) }
+            intraday?.signals?.firstOrNull { it.ticker == ticker }?.let { detail = Detail.Signal(it, intraday?.reviewOnly == true) }
                 ?: golden?.results?.firstOrNull { it.ticker == ticker }?.let { detail = Detail.Cross(it) }
         }
         onRequestHandled()
@@ -175,7 +175,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onBuildUniverse = vm::buildUniverse,
                     onScan = vm::scanIntraday,
                     onCancel = vm::cancelIntraday,
-                    onOpen = { detail = Detail.Signal(it) },
+                    onOpen = { detail = Detail.Signal(it, intraday?.reviewOnly == true) },
                     contentPadding = padding,
                     live = live,
                 )
@@ -198,7 +198,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onOpen = { a ->
                         val t = a.ticker
                         when (a.kind) {
-                            "intraday" -> intraday?.signals?.firstOrNull { it.ticker == t }?.let { detail = Detail.Signal(it) }
+                            "intraday" -> intraday?.signals?.firstOrNull { it.ticker == t }?.let { detail = Detail.Signal(it, intraday?.reviewOnly == true) }
                                 ?: run { tab = Tab.INTRADAY }
                             "golden" -> golden?.results?.firstOrNull { it.ticker == t }?.let { detail = Detail.Cross(it) }
                                 ?: run { tab = Tab.GOLDEN }

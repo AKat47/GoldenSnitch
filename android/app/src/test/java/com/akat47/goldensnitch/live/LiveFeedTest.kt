@@ -147,6 +147,7 @@ class LiveFeedTest {
         assertEquals(ist("2026-12-14T09:00:00"), LiveScheduler.nextStart(ist("2026-12-14T08:00:00")))
         assertEquals(ist("2026-12-15T09:00:00"), LiveScheduler.nextStart(ist("2026-12-14T09:00:00")))
         assertTrue(LiveScheduler.inWindow(ist("2026-12-14T12:00:00")))
+        assertFalse(LiveScheduler.inWindow(ist("2026-12-14T14:50:00")))   // after the 14:45 entry cut-off
         assertFalse(LiveScheduler.inWindow(ist("2026-12-14T15:31:00")))
         assertFalse(LiveScheduler.inWindow(ist("2026-12-13T12:00:00")))   // Sunday
         assertEquals(ist("2026-12-14T09:15:00"), LiveEngine.sessionStartMs(ist("2026-12-14T13:47:10")))

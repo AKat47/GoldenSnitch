@@ -72,8 +72,11 @@ object LiveHub {
  *  2. loads ~5 days of 5-minute candles per stock from Angel's REST API so
  *     EMA-50 / RSI start warm;
  *  3. streams prices over SmartAPI WebSocket 2.0 and builds 5-minute candles;
- *  4. at every candle close (09:35 → 15:30) scores the universe with the
- *     same engine as the manual scan and sends alerts.
+ *  4. at every candle close (09:35 → 14:45) scores the universe with the
+ *     same engine as the manual scan and sends alerts. It stops at the
+ *     14:45 entry cut-off: later signals can't be traded intraday.
+ * Scoring uses NSE's official open from the quote stream, since the opening
+ * auction print is often missing from the candles.
  * After a disconnect that misses a candle, today's candles are reloaded from
  * the REST API before scanning resumes, so a gap never fakes a volume spike.
  */
@@ -86,6 +89,10 @@ class LiveEngine(private val context: Context) {
     private val nifty = CandleBuilder()
     private var stocks: Map<String, UniverseStock> = emptyMap()   // token → stock
     private var missing = 0
+    /** token → official day open / previous close, from Quote-mode ticks. */
+    private val officialOpen = java.util.concurrent.ConcurrentHashMap<String, Double>()
+    private val officialPrevClose = java.util.concurrent.ConcurrentHashMap<String, Double>()
+    private var stoppedAtCutoff = false
 
     @Volatile private var lastTickMs = 0L
     @Volatile private var ready = false
@@ -158,6 +165,10 @@ class LiveEngine(private val context: Context) {
                 builders.values.forEach { it.closeIfDue(boundary) }
                 nifty.closeIfDue(boundary)
                 val mins = Ist.minsOf(boundary)
+                if (mins > Intraday.NEW_ENTRY_CUTOFF) {
+                    stoppedAtCutoff = true
+                    break
+                }
                 if (ready && mins >= FIRST_SCAN_MINS) scan(boundary)
                 update { it.copy(lastTickMs = lastTickMs) }
                 if (mins >= HOLIDAY_CHECK_MINS && lastTickMs == 0L) {
@@ -169,7 +180,13 @@ class LiveEngine(private val context: Context) {
         } finally {
             feedJob.cancel()
         }
-        emit(status.copy(state = LiveState.STOPPED, message = "Market closed · last scan ${Ist.hhmm(status.lastScanMs)}"))
+        emit(
+            status.copy(
+                state = LiveState.STOPPED,
+                message = if (stoppedAtCutoff) "No new entries after 14:45 · last scan ${Ist.hhmm(status.lastScanMs)}"
+                else "Market closed · last scan ${Ist.hhmm(status.lastScanMs)}",
+            )
+        )
     }
 
     // ── Login ─────────────────────────────────────────────
@@ -316,6 +333,8 @@ class LiveEngine(private val context: Context) {
         if (ts in 1 until 100_000_000_000L) ts *= 1000          // seconds → ms, just in case
         if (ts <= 0 || abs(ts - now) > 10 * 60_000L) ts = now    // bad exchange clock → use ours
         val b = if (t.token == AngelWire.NIFTY_TOKEN) nifty else builders[t.token] ?: return
+        t.open?.takeIf { it > 0 }?.let { officialOpen[t.token] = it }
+        t.prevClose?.takeIf { it > 0 }?.let { officialPrevClose[t.token] = it }
         b.onTick(ts, t.ltp, t.dayVolume)
     }
 
@@ -324,14 +343,16 @@ class LiveEngine(private val context: Context) {
     private fun scan(atMs: Long) {
         val today = Ist.dateStr(atMs)
         val niftyToday = nifty.completed().filter { Ist.dateStr(it.t * 1000) == today }
-        val niftyChange = Intraday.niftyChange(niftyToday)
+        val niftyChange = Intraday.niftyChange(niftyToday, officialOpen[AngelWire.NIFTY_TOKEN])
         val signals = stocks.mapNotNull { (token, u) ->
             val rows = builders[token]?.completed() ?: return@mapNotNull null
             runCatching {
                 Intraday.scanSymbol(
                     ticker = u.ticker, name = u.name, rows = rows,
-                    prevClose = u.prevClose, avgDailyVol = u.avgDailyVol.toDouble(),
+                    prevClose = officialPrevClose[token] ?: u.prevClose, avgDailyVol = u.avgDailyVol.toDouble(),
                     niftyChange = niftyChange, nowMs = atMs,
+                    officialOpen = officialOpen[token],
+                    minCandlesOnSide = Intraday.MIN_CANDLES_ON_SIDE,
                 )
             }.getOrNull()
         }.sortedWith(Intraday.signalOrder)

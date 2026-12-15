@@ -73,19 +73,45 @@ class ScanRepository(context: Context) {
         // Finished candles only: Yahoo's last candle is usually still forming.
         val nifty = Yahoo.niftyToday()?.let { Intraday.niftyChange(Intraday.completedOnly(it.bars, now)) }
         val signals = Collections.synchronizedList(ArrayList<IntradaySignal>())
+        val candidates = java.util.concurrent.ConcurrentHashMap<String, List<com.akat47.goldensnitch.engine.Bar>>()
         val stocks = universe.stocks
         val failed = forEachWithRetry(stocks, { d -> onProgress(Progress(d, stocks.size, signals.size)) }) { u ->
             val bars = fiveMinBars(u.ticker, now) ?: return@forEachWithRetry false
+            val rows = Intraday.completedOnly(bars, now)
             Intraday.scanSymbol(
-                ticker = u.ticker, name = u.name, rows = Intraday.completedOnly(bars, now),
+                ticker = u.ticker, name = u.name, rows = rows,
                 prevClose = u.prevClose, avgDailyVol = u.avgDailyVol.toDouble(),
                 niftyChange = nifty, nowMs = now,
-            )?.let { signals += it }
+                minCandlesOnSide = Intraday.MIN_CANDLES_ON_SIDE,
+            )?.let { candidates[u.ticker] = rows; signals += it }
             true
         }
-        val scan = IntradayScan(now, nifty?.r2(), stocks.size, failed, false, signals.sortedWith(Intraday.signalOrder))
+        // Second pass for the few candidates: re-score with NSE's official open
+        // (Yahoo's daily candle carries it; the 5-minute feed can miss the opening auction).
+        val confirmed = signals.toList().mapNotNull { sig ->
+            val u = stocks.firstOrNull { it.ticker == sig.ticker } ?: return@mapNotNull sig
+            val open = officialOpen(sig.ticker, now) ?: return@mapNotNull sig
+            Intraday.scanSymbol(
+                ticker = u.ticker, name = u.name, rows = candidates[u.ticker] ?: return@mapNotNull sig,
+                prevClose = u.prevClose, avgDailyVol = u.avgDailyVol.toDouble(),
+                niftyChange = nifty, nowMs = now,
+                officialOpen = open,
+                minCandlesOnSide = Intraday.MIN_CANDLES_ON_SIDE,
+            )
+        }
+        val scan = IntradayScan(now, nifty?.r2(), stocks.size, failed, false, confirmed.sortedWith(Intraday.signalOrder))
         store.saveIntraday(scan)
         scan
+    }
+
+    /** Today's official open from Yahoo's daily candle, or null if it isn't there yet. */
+    private suspend fun officialOpen(ticker: String, nowMs: Long): Double? = try {
+        val today = Ist.dateStr(nowMs)
+        Yahoo.daily(ticker, 7)?.bars?.lastOrNull { Ist.dateStr(it.t * 1000) == today }?.open?.takeIf { it > 0 }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /** 50/200-day crossover scan across the whole NSE list. */

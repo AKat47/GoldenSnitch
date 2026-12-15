@@ -19,7 +19,8 @@ import com.akat47.goldensnitch.engine.Ist
 object LiveScheduler {
 
     const val START_MINS = 9 * 60          // 09:00 IST: login, universe, history before the open
-    const val STOP_MINS = Intraday.MARKET_CLOSE + 1
+    /** The live scanner stops at the 14:45 entry cut-off. */
+    const val STOP_MINS = Intraday.NEW_ENTRY_CUTOFF + 1
 
     fun enabled(context: Context): Boolean =
         Store.get(context).settings.value.liveMode && CredentialStore.get(context).load()?.complete == true

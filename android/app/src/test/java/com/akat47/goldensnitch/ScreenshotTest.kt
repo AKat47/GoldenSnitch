@@ -72,6 +72,18 @@ class ScreenshotTest {
     }
 
     @Test
+    fun intradayAfterCutoff() = shot("10-intraday-after-cutoff") {
+        // 15:25 IST the same day: past the 14:45 cut-off
+        val late = now + 3 * 3_600_000L + 40 * 60_000L
+        AppScaffold(Tab.INTRADAY, unread = 0, onTab = {}) { p ->
+            IntradayScreen(
+                universe = Samples.universe(now), scan = Samples.intraday(late), job = null, now = late,
+                autoScan = true, onBuildUniverse = {}, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p,
+            )
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w400dp-h860dp-night-xxhdpi")
     fun intradayDark() = shot("2-intraday-dark") {
         AppScaffold(Tab.INTRADAY, unread = 0, onTab = {}) { p ->
@@ -186,7 +198,7 @@ private object Samples {
             direction = if (bull) "BULL" else "BEAR", entryState = state,
             tradeSignal = if (state == "TRIGGER") (if (bull) "BUY" else "SELL") else null,
             volExceptional = vol >= 3, entry = entry, sl = sl, t1 = entry + dir * 1.5 * risk, t2 = entry + dir * 2 * risk,
-            rr = 2.0, candles = 30,
+            rr = 2.0, candles = 30, dayChangePct = chg + 0.6,
         )
     }
 
