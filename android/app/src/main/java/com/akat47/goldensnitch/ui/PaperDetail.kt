@@ -115,7 +115,7 @@ fun PaperDetailContent(
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
         // ── Header ──
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t.ticker, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(t.ticker, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
             Pill("${t.side} ${t.qty}", dir, if (t.bull) gs.upContainer else gs.downContainer)
             Spacer(Modifier.weight(1f))
@@ -249,7 +249,12 @@ fun PaperDetailContent(
         PlanLadder(
             sl = if (t.t1Price != null && t.state == PaperState.OPEN) (fill ?: t.sl) else t.sl,
             entry = fill ?: t.entry, t1 = t.t1, t2 = t.t2, now = price,
-            dim = t.state == PaperState.EXPIRED, entryLabel = if (fill != null) "Fill" else "Entry",
+            dim = t.state == PaperState.EXPIRED,
+            entryLabel = when {
+                fill == null -> "Entry"
+                t.t1Price != null && t.state == PaperState.OPEN -> "Fill = stop"
+                else -> "Fill"
+            },
         )
         if (t.t1Price != null && t.state == PaperState.OPEN) {
             Text("After T1 the stop moved up to your price, so the rest can't lose.", style = MaterialTheme.typography.bodySmall, color = gs.muted)

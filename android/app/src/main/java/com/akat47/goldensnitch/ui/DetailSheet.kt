@@ -334,7 +334,11 @@ fun PlanLadder(sl: Double, entry: Double, t1: Double, t2: Double, now: Double?, 
         drawRect(up.copy(alpha = 0.55f), topLeft = Offset(min(e, x(t2)), ty - th / 2), size = Size(kotlin.math.abs(x(t2) - e), th))
 
         // markers + labels below (nudged apart)
-        val marks = listOf(LadderMark("Stop", sl, down), LadderMark(entryLabel, entry, ink), LadderMark("T1", t1, up), LadderMark("T2", t2, up)).sortedBy { it.v }
+        // A stop moved up to the entry is one point, not two.
+        val marks = listOfNotNull(
+            LadderMark("Stop", sl, down).takeIf { kotlin.math.abs(sl - entry) > 1e-9 },
+            LadderMark(entryLabel, entry, ink), LadderMark("T1", t1, up), LadderMark("T2", t2, up),
+        ).sortedBy { it.v }
         val layouts = marks.map { measurer.measure(Fmt.num(it.v), valueStyle) to measurer.measure(it.name, nameStyle) }
         val half = layouts.map { (v, n) -> max(v.size.width, n.size.width) / 2f }
         val cx = FloatArray(marks.size) { x(marks[it].v) }

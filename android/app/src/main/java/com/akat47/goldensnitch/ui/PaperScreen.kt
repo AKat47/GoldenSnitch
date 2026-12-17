@@ -214,7 +214,7 @@ private fun TradeCard(t: PaperTrade, onClick: () -> Unit) {
     GsCard(onClick = onClick) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(t.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(8.dp))
                 Pill("${t.side} ${t.qty}", dir, if (t.bull) gs.upContainer else gs.downContainer)
                 Spacer(Modifier.weight(1f))
