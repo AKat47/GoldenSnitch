@@ -49,6 +49,14 @@ object PaperTrader {
                         id = id, date = date, ticker = s.ticker, name = s.name, bull = s.isBull, qty = qty,
                         placedMs = scan.atMs, market = trigger, placedPrice = s.ltp,
                         entry = s.entry, sl = s.sl, t1 = s.t1, t2 = s.t2, score = s.score,
+                        signal = runCatching {
+                            Store.signalJson(s).apply {
+                                put("niftyChange", scan.niftyChange ?: org.json.JSONObject.NULL)
+                                put("scanAtMs", scan.atMs)
+                                put("source", scan.source)
+                                put("alert", if (trigger) "TRIGGER" else "STRONG")
+                            }.toString()
+                        }.getOrNull(),
                     )
                 }
             }

@@ -39,6 +39,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.akat47.goldensnitch.paper.PaperExport
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -130,6 +134,9 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
     var tab by rememberSaveable { mutableStateOf(Tab.INTRADAY) }
     var detail by remember { mutableStateOf<Detail?>(null) }
     var paperOpen by remember { mutableStateOf<String?>(null) }   // id of the paper trade shown
+    var exporting by remember { mutableStateOf(false) }
+    val exportScope = rememberCoroutineScope()
+    val activityContext = LocalContext.current
     /** A signal with its scan time and whether its plan still stands. */
     fun signalDetail(s: IntradaySignal): Detail.Signal {
         val scan = intraday
@@ -237,6 +244,22 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onOpenSettings = { tab = Tab.SETTINGS },
                     contentPadding = padding,
                     onOpen = { paperOpen = it.id },
+                    exporting = exporting,
+                    onExport = {
+                        exporting = true
+                        exportScope.launch {
+                            try {
+                                val files = PaperExport.build(activityContext)
+                                activityContext.startActivity(PaperExport.shareIntent(activityContext, files))
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                vm.say("Couldn't export: ${e.message ?: "unknown error"}")
+                            } finally {
+                                exporting = false
+                            }
+                        }
+                    },
                 )
                 Tab.SETTINGS -> SettingsScreen(
                     settings = settings,

@@ -39,6 +39,8 @@ data class PaperTrade(
     val exitReason: String? = null, // STOP, BREAKEVEN, T2, SQUARE_OFF, EXPIRED
     val lastPrice: Double? = null,  // latest candle close, for open P&L
     val lastMs: Long? = null,
+    /** The alert's signal as JSON (score factors, levels, NIFTY change) when it was placed; for analysis. */
+    val signal: String? = null,
 ) {
     val side: String get() = if (bull) "BUY" else "SELL"
     val active: Boolean get() = state == PaperState.PENDING || state == PaperState.OPEN
@@ -94,6 +96,7 @@ data class PaperTrade(
         put("exitMs", exitMs ?: JSONObject.NULL); putN("exitPrice", exitPrice)
         put("exitReason", exitReason ?: JSONObject.NULL)
         putN("lastPrice", lastPrice); put("lastMs", lastMs ?: JSONObject.NULL)
+        put("signal", signal ?: JSONObject.NULL)
     }
 
     companion object {
@@ -126,6 +129,7 @@ data class PaperTrade(
             exitMs = j.optL("exitMs"), exitPrice = j.optD("exitPrice"),
             exitReason = if (j.isNull("exitReason")) null else j.optString("exitReason"),
             lastPrice = j.optD("lastPrice"), lastMs = j.optL("lastMs"),
+            signal = if (!j.has("signal") || j.isNull("signal")) null else j.optString("signal"),
         )
 
         fun listToJson(list: List<PaperTrade>): JSONArray = JSONArray().apply { list.forEach { put(it.toJson()) } }

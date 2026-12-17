@@ -160,5 +160,8 @@ class PaperSimTest {
         val bars = listOf(bar("10:00", 100.0, 100.4, 99.6, 100.2), bar("10:05", 100.2, 101.6, 100.1, 101.5))
         val t = PaperSim.replay(trade(market = true), bars, ist("10:11"))
         assertEquals(listOf(t), PaperTrade.listFromJson(PaperTrade.listToJson(listOf(t)).toString()))
+        // the alert's signal snapshot survives too
+        val withSignal = t.copy(signal = """{"volRatio":2.8,"vwapStatus":"above"}""")
+        assertEquals(listOf(withSignal), PaperTrade.listFromJson(PaperTrade.listToJson(listOf(withSignal)).toString()))
     }
 }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.akat47.goldensnitch"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.5.2"
+        versionCode = 10
+        versionName = "1.6"
     }
 
     // Personal sideload key kept in the repo so every build can update the

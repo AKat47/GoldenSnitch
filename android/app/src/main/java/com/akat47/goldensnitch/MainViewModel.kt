@@ -122,6 +122,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearPaper() = PaperTrader.clear(getApplication())
 
+    /** Shows a one-line note at the bottom of the screen. */
+    fun say(text: String) { _message.value = text }
+
     suspend fun quote(ticker: String): Quote? = Quotes.latest(ticker)
 
     fun consumeMessage() { _message.value = null }
