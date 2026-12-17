@@ -2,6 +2,7 @@ package com.akat47.goldensnitch.data
 
 import android.app.Application
 import com.akat47.goldensnitch.engine.IntradaySignal
+import com.akat47.goldensnitch.engine.UniverseStock
 import com.akat47.goldensnitch.live.LiveScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
