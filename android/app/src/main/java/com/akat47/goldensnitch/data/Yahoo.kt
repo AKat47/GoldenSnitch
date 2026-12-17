@@ -31,6 +31,9 @@ object Yahoo {
     /** 5-minute candles for today only (used to top up a cached two-day series). */
     suspend fun fiveMinToday(symbol: String): Chart? = chart("$symbol.NS", "interval=5m&range=1d")
 
+    /** Five sessions of 5-minute candles: enough to settle a paper trade from an earlier day. */
+    suspend fun fiveMinWeek(symbol: String): Chart? = chart("$symbol.NS", "interval=5m&range=5d")
+
     /** NIFTY 50 index 5-minute candles for today. */
     suspend fun niftyToday(): Chart? = chart("^NSEI", "interval=5m&range=1d")
 

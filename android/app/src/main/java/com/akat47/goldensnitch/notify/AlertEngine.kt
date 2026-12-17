@@ -8,6 +8,7 @@ import com.akat47.goldensnitch.data.IntradayScan
 import com.akat47.goldensnitch.data.Store
 import com.akat47.goldensnitch.engine.IntradaySignal
 import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.paper.PaperTrader
 
 /**
  * Decides which scan results deserve a notification and posts them.
@@ -45,6 +46,7 @@ object AlertEngine {
             AlertItem(scan.atMs, "intraday", sig.ticker, title(sig, trigger), body(sig, trigger))
         }
         store.addAlerts(items)
+        PaperTrader.onAlerts(context, scan, toSend.map { (key, sig) -> sig to key.startsWith("T:") })
 
         val grouped = items.size > 1
         items.take(8).forEach {

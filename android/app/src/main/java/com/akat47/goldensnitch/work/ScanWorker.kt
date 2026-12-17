@@ -14,6 +14,7 @@ import com.akat47.goldensnitch.engine.Intraday
 import com.akat47.goldensnitch.engine.Ist
 import com.akat47.goldensnitch.live.LiveHub
 import com.akat47.goldensnitch.notify.AlertEngine
+import com.akat47.goldensnitch.paper.PaperTrader
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
@@ -33,6 +34,10 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val ctx = applicationContext
         val store = Store.get(ctx)
         val settings = store.settings.value
+        // Backup settlement of paper trades if the market-hours scanner isn't running.
+        if (PaperTrader.hasActive(ctx) && !LiveHub.status.value.active) {
+            runCatching { PaperTrader.update(ctx) }
+        }
         if (!settings.background) return Result.success()
 
         val now = System.currentTimeMillis()

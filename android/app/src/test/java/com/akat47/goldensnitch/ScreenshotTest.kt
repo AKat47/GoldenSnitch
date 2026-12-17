@@ -13,12 +13,15 @@ import com.akat47.goldensnitch.data.AlertItem
 import com.akat47.goldensnitch.data.GoldenScan
 import com.akat47.goldensnitch.data.IntradayScan
 import com.akat47.goldensnitch.data.PlanStatus
+import com.akat47.goldensnitch.paper.PaperState
+import com.akat47.goldensnitch.paper.PaperTrade
 import com.akat47.goldensnitch.data.PriceHistory
 import com.akat47.goldensnitch.data.Settings
 import com.akat47.goldensnitch.data.UniverseCache
 import com.akat47.goldensnitch.data.angel.AngelCreds
 import com.akat47.goldensnitch.live.LiveState
 import com.akat47.goldensnitch.live.LiveStatus
+import com.akat47.goldensnitch.engine.Ist
 import com.akat47.goldensnitch.engine.CrossEvent
 import com.akat47.goldensnitch.engine.GoldenResult
 import com.akat47.goldensnitch.engine.IntradaySignal
@@ -28,6 +31,7 @@ import com.akat47.goldensnitch.ui.DetailContent
 import com.akat47.goldensnitch.ui.GoldenScreen
 import com.akat47.goldensnitch.ui.GoldenSnitchTheme
 import com.akat47.goldensnitch.ui.IntradayScreen
+import com.akat47.goldensnitch.ui.PaperScreen
 import com.akat47.goldensnitch.ui.SettingsScreen
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -199,6 +203,16 @@ class ScreenshotTest {
     }
 
     @Test
+    fun paper() = shot("16-paper") {
+        AppScaffold(Tab.PAPER, unread = 0, onTab = {}) { p ->
+            PaperScreen(
+                trades = Samples.paper(now), now = now, enabled = true, risk = 1000,
+                onRefresh = {}, onClear = {}, onOpenSettings = {}, contentPadding = p,
+            )
+        }
+    }
+
+    @Test
     fun settingsLive() = shot("10-settings-live") {
         AppScaffold(Tab.SETTINGS, unread = 0, onTab = {}) { p ->
             SettingsScreen(
@@ -224,6 +238,32 @@ private object Samples {
         state = LiveState.LIVE, message = "Streaming 412 stocks", stocks = 412,
         lastTickMs = now - 2_000L, lastScanMs = now - 2 * 60_000L, signals = 6,
     )
+
+    fun paper(now: Long): List<PaperTrade> {
+        val day = Ist.dateStr(now)
+        val prev = Ist.dateStr(now - 3 * 86_400_000L)   // Friday
+        fun t(tk: String, bull: Boolean, mins: Long, market: Boolean, e: Double, sl: Double, t1: Double, t2: Double, d: String = day, at: Long = now - mins * 60_000L) =
+            PaperTrade("$d:$tk", d, tk, tk, bull, PaperTrade.sizeFor(e, sl, 1000.0), at, market, e, e, sl, t1, t2, 86)
+        return listOf(
+            t("TMPV", true, 95, true, 785.40, 779.25, 794.62, 797.70).copy(
+                state = PaperState.OPEN, fillMs = now - 95 * 60_000L, fillPrice = 785.40,
+                t1Ms = now - 40 * 60_000L, t1Price = 794.62, lastPrice = 792.10, lastMs = now - 5 * 60_000L,
+            ),
+            t("BEL", true, 30, false, 297.60, 294.10, 302.85, 304.60).copy(lastPrice = 297.15, lastMs = now - 5 * 60_000L),
+            t("HDFCBANK", false, 120, true, 1712.35, 1721.40, 1698.75, 1694.20).copy(
+                state = PaperState.CLOSED, fillMs = now - 120 * 60_000L, fillPrice = 1712.35, exitMs = now - 70 * 60_000L,
+                exitPrice = 1721.40, exitReason = "STOP",
+            ),
+            t("PERSISTENT", true, 150, false, 5483.20, 5431.60, 5560.60, 5586.40).copy(
+                state = PaperState.EXPIRED, exitMs = now - 10 * 60_000L, exitReason = "EXPIRED",
+            ),
+            t("LALITHAA", true, 0, true, 297.40, 295.61, 300.08, 300.98, d = prev, at = now - 3 * 86_400_000L).copy(
+                state = PaperState.CLOSED, fillMs = now - 3 * 86_400_000L, fillPrice = 297.40,
+                t1Ms = now - 3 * 86_400_000L + 3_600_000L, t1Price = 300.08,
+                exitMs = now - 3 * 86_400_000L + 7_200_000L, exitPrice = 300.98, exitReason = "T2",
+            ),
+        )
+    }
 
     fun yahooLive(now: Long) = LiveStatus(
         state = LiveState.LIVE, message = "Scanning 248 stocks every 5 minutes", stocks = 248,

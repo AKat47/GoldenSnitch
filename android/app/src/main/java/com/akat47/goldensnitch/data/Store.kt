@@ -8,6 +8,7 @@ import com.akat47.goldensnitch.engine.Intraday
 import com.akat47.goldensnitch.engine.IntradaySignal
 import com.akat47.goldensnitch.engine.Ist
 import com.akat47.goldensnitch.engine.UniverseStock
+import com.akat47.goldensnitch.paper.PaperTrade
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,10 @@ data class Settings(
     val autoScan: Boolean = true,
     /** Stream Angel One prices in market hours instead of polling Yahoo. */
     val liveMode: Boolean = false,
+    /** Place a simulated order for every intraday alert. */
+    val paperTrading: Boolean = true,
+    /** Rupees lost if a paper trade's stop is hit; sets the quantity. */
+    val paperRisk: Int = 1000,
 )
 
 /** A signal's trade plan over the day. */
@@ -113,6 +118,19 @@ class Store private constructor(private val context: Context) {
     private val _alerts = MutableStateFlow(readFile("alerts.json") { alertsFrom(it) } ?: emptyList())
     val alerts: StateFlow<List<AlertItem>> = _alerts.asStateFlow()
 
+    private val _paper = MutableStateFlow(readFile("paper.json") { PaperTrade.listFromJson(it) } ?: emptyList())
+    /** Paper trades, newest first. */
+    val paper: StateFlow<List<PaperTrade>> = _paper.asStateFlow()
+
+    /** Read-modify-write of the paper book, atomic with respect to other callers. */
+    @Synchronized
+    fun updatePaper(transform: (List<PaperTrade>) -> List<PaperTrade>): List<PaperTrade> {
+        val next = transform(_paper.value).sortedByDescending { it.placedMs }.take(MAX_PAPER)
+        writeFile("paper.json") { PaperTrade.listToJson(next) }
+        _paper.value = next
+        return next
+    }
+
     // ── Settings ───────────────────────────────────────────
     private fun readSettings() = Settings(
         alertStrong = prefs.getBoolean("alertStrong", true),
@@ -121,6 +139,8 @@ class Store private constructor(private val context: Context) {
         alertCheckin = prefs.getBoolean("alertCheckin", true),
         background = prefs.getBoolean("background", true),
         autoScan = prefs.getBoolean("autoScan", true),
+        paperTrading = prefs.getBoolean("paperTrading", true),
+        paperRisk = prefs.getInt("paperRisk", 1000),
         liveMode = prefs.getBoolean("liveMode", false),
     )
 
@@ -133,6 +153,8 @@ class Store private constructor(private val context: Context) {
             .putBoolean("alertCheckin", s.alertCheckin)
             .putBoolean("background", s.background)
             .putBoolean("autoScan", s.autoScan)
+            .putBoolean("paperTrading", s.paperTrading)
+            .putInt("paperRisk", s.paperRisk)
             .putBoolean("liveMode", s.liveMode)
             .apply()
         _settings.value = s
@@ -224,6 +246,9 @@ class Store private constructor(private val context: Context) {
     }
 
     companion object {
+        /** Paper trades kept (about a year of a few a day). */
+        const val MAX_PAPER = 600
+
         @Volatile private var instance: Store? = null
 
         fun get(context: Context): Store = instance ?: synchronized(this) {

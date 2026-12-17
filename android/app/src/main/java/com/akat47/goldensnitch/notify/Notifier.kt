@@ -26,6 +26,7 @@ object Notifier {
     const val CH_GOLDEN = "golden_crosses"
     const val CH_LIVE = "live_scanner"
     const val CH_CHECKIN = "daily_checkin"
+    const val CH_PAPER = "paper_trades"
     const val CHECKIN_ID = 3100
     const val LIVE_ID = 4000
     const val SCAN_ID = 4001
@@ -44,6 +45,11 @@ object Notifier {
         nm.createNotificationChannel(
             NotificationChannel(CH_GOLDEN, "Golden crosses", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Fresh 50/200-day golden crosses after market close"
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_PAPER, "Paper trades", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Fills, targets, stops and the end-of-day result of the automatic paper trades"
             }
         )
         nm.createNotificationChannel(

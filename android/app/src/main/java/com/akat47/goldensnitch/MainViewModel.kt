@@ -18,6 +18,7 @@ import com.akat47.goldensnitch.live.LiveScheduler
 import com.akat47.goldensnitch.live.LiveService
 import com.akat47.goldensnitch.live.LiveStatus
 import com.akat47.goldensnitch.notify.AlertEngine
+import com.akat47.goldensnitch.paper.PaperTrader
 import com.akat47.goldensnitch.work.ScanJobs
 import com.akat47.goldensnitch.work.ScanWorker
 import kotlinx.coroutines.CancellationException
@@ -63,6 +64,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val intraday = store.intraday
     val golden = store.golden
     val alerts = store.alerts
+    val paper = store.paper
     val live: StateFlow<LiveStatus> = LiveHub.status
     val angelCreds: StateFlow<AngelCreds?> = credentials.creds
 
@@ -105,8 +107,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _clock.value = System.currentTimeMillis()
             LiveScheduler.ensureRunning(getApplication())
             maybeAutoScan()
+            if (PaperTrader.hasActive(getApplication())) PaperTrader.refreshSoon(getApplication())
         }
     }
+
+    fun refreshPaper() {
+        if (PaperTrader.hasActive(getApplication())) {
+            PaperTrader.refreshSoon(getApplication(), force = true)
+            _message.value = "Updating paper trades…"
+        }
+    }
+
+    fun clearPaper() = PaperTrader.clear(getApplication())
 
     fun consumeMessage() { _message.value = null }
 
@@ -148,7 +160,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun scanIntraday() {
         val l = live.value
-        if (l.active) {
+        // After 14:45 the scanner is only tracking paper trades: a tap runs a normal (review-only) scan.
+        if (l.active && Ist.minsOf(System.currentTimeMillis()) <= Intraday.NEW_ENTRY_CUTOFF) {
             if (l.isYahoo && LiveHub.requestScan()) {
                 _message.value = "Scanning now — results in about a minute"
             } else {

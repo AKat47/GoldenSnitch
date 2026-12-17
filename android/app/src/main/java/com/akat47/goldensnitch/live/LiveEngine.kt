@@ -5,6 +5,8 @@ import com.akat47.goldensnitch.data.IntradayScan
 import com.akat47.goldensnitch.data.ScanRepository
 import com.akat47.goldensnitch.data.Store
 import com.akat47.goldensnitch.data.Yahoo
+import com.akat47.goldensnitch.paper.PaperSim
+import com.akat47.goldensnitch.paper.PaperTrader
 import com.akat47.goldensnitch.data.angel.AngelClient
 import com.akat47.goldensnitch.data.angel.AngelCreds
 import com.akat47.goldensnitch.data.angel.AngelException
@@ -23,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -192,7 +195,10 @@ class LiveEngine(private val context: Context) {
                     stoppedAtCutoff = true
                     break
                 }
-                if (ready && mins >= FIRST_SCAN_MINS) scan(boundary)
+                if (ready && mins >= FIRST_SCAN_MINS) {
+                    scan(boundary)
+                    PaperTrader.update(context)
+                }
                 update { it.copy(lastTickMs = lastTickMs) }
                 if (mins >= HOLIDAY_CHECK_MINS && lastTickMs == 0L) {
                     emit(status.copy(state = LiveState.STOPPED, message = "No live prices today — market holiday?"))
@@ -203,6 +209,7 @@ class LiveEngine(private val context: Context) {
         } finally {
             feedJob.cancel()
         }
+        paperUntilSquareOff()
         emit(
             status.copy(
                 state = LiveState.STOPPED,
@@ -286,8 +293,10 @@ class LiveEngine(private val context: Context) {
                 continue
             }
             AlertEngine.onIntraday(context, scan)
+            PaperTrader.update(context)
             update { it.copy(lastScanMs = scan.atMs, signals = scan.signals.size, message = idle) }
         }
+        paperUntilSquareOff()
         emit(
             status.copy(
                 state = LiveState.STOPPED,
@@ -295,6 +304,25 @@ class LiveEngine(private val context: Context) {
                 else "Stopped",
             )
         )
+    }
+
+    /**
+     * After the last scan (14:45), keep settling paper trades every 5 minutes
+     * until they've all finished — pending orders expire at 14:45, open ones are
+     * squared off at 15:15.
+     */
+    private suspend fun paperUntilSquareOff() {
+        val today = Ist.dateStr(System.currentTimeMillis())
+        while (currentCoroutineContext().isActive && PaperTrader.hasActive(context)) {
+            val nowMs = System.currentTimeMillis()
+            if (Ist.dateStr(nowMs) != today || Ist.minsOf(nowMs) > PaperSim.SQUARE_OFF + 15) break
+            val n = Store.get(context).paper.value.count { it.active && it.date == today }
+            if (n == 0) break
+            update { it.copy(message = "Tracking $n paper trade${if (n == 1) "" else "s"} until the 15:15 square-off") }
+            val boundary = nowMs - Math.floorMod(nowMs, INTERVAL_MS) + INTERVAL_MS
+            delay(boundary + YAHOO_SETTLE_MS - nowMs)
+            PaperTrader.update(context)
+        }
     }
 
     // ── Login ─────────────────────────────────────────────

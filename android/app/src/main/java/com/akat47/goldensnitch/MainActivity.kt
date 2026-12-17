@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -49,11 +50,13 @@ import com.akat47.goldensnitch.ui.DetailSheet
 import com.akat47.goldensnitch.ui.GoldenScreen
 import com.akat47.goldensnitch.ui.GoldenSnitchTheme
 import com.akat47.goldensnitch.ui.IntradayScreen
+import com.akat47.goldensnitch.ui.PaperScreen
 import com.akat47.goldensnitch.ui.SettingsScreen
 
 enum class Tab(val key: String, val label: String) {
     INTRADAY("intraday", "Intraday"),
-    GOLDEN("golden", "Golden cross"),
+    GOLDEN("golden", "Golden"),
+    PAPER("paper", "Paper"),
     ALERTS("alerts", "Alerts"),
     SETTINGS("settings", "Settings");
 
@@ -109,6 +112,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
     val intraday by vm.intraday.collectAsStateWithLifecycle()
     val golden by vm.golden.collectAsStateWithLifecycle()
     val alerts by vm.alerts.collectAsStateWithLifecycle()
+    val paper by vm.paper.collectAsStateWithLifecycle()
     val intradayJob by vm.intradayJob.collectAsStateWithLifecycle()
     val goldenJob by vm.goldenJob.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -214,6 +218,16 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onClear = { vm.clearAlerts(); seenAlerts = 0 },
                     contentPadding = padding,
                 )
+                Tab.PAPER -> PaperScreen(
+                    trades = paper,
+                    now = now,
+                    enabled = settings.paperTrading,
+                    risk = settings.paperRisk,
+                    onRefresh = vm::refreshPaper,
+                    onClear = vm::clearPaper,
+                    onOpenSettings = { tab = Tab.SETTINGS },
+                    contentPadding = padding,
+                )
                 Tab.SETTINGS -> SettingsScreen(
                     settings = settings,
                     notificationsAllowed = notificationsAllowed,
@@ -268,6 +282,7 @@ fun AppScaffold(
                             when (t) {
                                 Tab.INTRADAY -> Icon(painterResource(R.drawable.ic_trending), contentDescription = null)
                                 Tab.GOLDEN -> Icon(Icons.Filled.Star, contentDescription = null)
+                                Tab.PAPER -> Icon(Icons.Filled.Create, contentDescription = null)
                                 Tab.ALERTS -> BadgedBox(badge = {
                                     if (unread > 0 && tab != Tab.ALERTS) Badge { Text(if (unread > 9) "9+" else unread.toString()) }
                                 }) { Icon(Icons.Filled.Notifications, contentDescription = null) }

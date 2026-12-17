@@ -20,6 +20,9 @@ object Fmt {
 
     fun num(x: Double, digits: Int = 2): String = fmt(x, digits)
 
+    /** Whole rupees, "₹1,240". */
+    fun inr(x: Double): String = "₹" + fmt(x, 0)
+
     fun pct(x: Double, digits: Int = 2): String = (if (x > 0) "+" else "") + fmt(x, digits) + "%"
 
     fun ratio(x: Double): String = fmt(x, 1) + "×"

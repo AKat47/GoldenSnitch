@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.akat47.goldensnitch.Fmt
 import com.akat47.goldensnitch.data.Settings
 import com.akat47.goldensnitch.data.angel.AngelCreds
 import com.akat47.goldensnitch.engine.Ist
@@ -140,6 +141,37 @@ fun SettingsScreen(
                         "Scans all NSE stocks once each weekday after 4 PM (in the background, or when you open the app), and runs backup intraday scans about every 15 minutes if the auto-scan isn't running. Roughly 40–60 MB of data per trading day.",
                         settings.background,
                     ) { v -> onChange { it.copy(background = v) } }
+                }
+            }
+        }
+        item { SectionTitle("Paper trading") }
+        item {
+            GsCard {
+                Column {
+                    ToggleRow(
+                        "Paper trade my alerts",
+                        "Places a simulated order for every intraday alert you get: STRONG signals wait at the entry price (cancelled if not filled by 14:45), " +
+                            "BUY/SELL NOW alerts fill straight away. Half is booked at T1 and the stop moves to the entry; the rest exits at T2, the stop, " +
+                            "or the 15:15 square-off. No real orders are ever sent.",
+                        settings.paperTrading,
+                    ) { v -> onChange { it.copy(paperTrading = v) } }
+                    if (settings.paperTrading) {
+                        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+                            Text("Risk per trade", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Shares are sized so a stop-loss costs about this much (max ₹2 lakh of stock per trade)",
+                                style = MaterialTheme.typography.bodySmall, color = LocalGs.current.muted,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(500, 1000, 2500, 5000).forEach { r ->
+                                    GsFilterChip(settings.paperRisk == r, Fmt.inr(r.toDouble())) {
+                                        onChange { it.copy(paperRisk = r) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
