@@ -25,6 +25,8 @@ object Notifier {
     const val CH_INTRADAY = "intraday_signals"
     const val CH_GOLDEN = "golden_crosses"
     const val CH_LIVE = "live_scanner"
+    const val CH_CHECKIN = "daily_checkin"
+    const val CHECKIN_ID = 3100
     const val LIVE_ID = 4000
     const val SCAN_ID = 4001
     private const val GROUP_INTRADAY = "intraday"
@@ -42,6 +44,11 @@ object Notifier {
         nm.createNotificationChannel(
             NotificationChannel(CH_GOLDEN, "Golden crosses", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Fresh 50/200-day golden crosses after market close"
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_CHECKIN, "Daily check-in", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "One notification after the first scan of each trading day, so you know scanning is running"
             }
         )
         nm.createNotificationChannel(

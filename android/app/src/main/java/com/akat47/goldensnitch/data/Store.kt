@@ -19,6 +19,8 @@ data class Settings(
     val alertStrong: Boolean = true,
     val alertTrigger: Boolean = true,
     val alertGolden: Boolean = true,
+    /** One push after each trading day's first scan, even when nothing qualifies. */
+    val alertCheckin: Boolean = true,
     val background: Boolean = true,
     val autoScan: Boolean = true,
     /** Stream Angel One prices in market hours instead of polling Yahoo. */
@@ -116,6 +118,7 @@ class Store private constructor(private val context: Context) {
         alertStrong = prefs.getBoolean("alertStrong", true),
         alertTrigger = prefs.getBoolean("alertTrigger", true),
         alertGolden = prefs.getBoolean("alertGolden", true),
+        alertCheckin = prefs.getBoolean("alertCheckin", true),
         background = prefs.getBoolean("background", true),
         autoScan = prefs.getBoolean("autoScan", true),
         liveMode = prefs.getBoolean("liveMode", false),
@@ -127,6 +130,7 @@ class Store private constructor(private val context: Context) {
             .putBoolean("alertStrong", s.alertStrong)
             .putBoolean("alertTrigger", s.alertTrigger)
             .putBoolean("alertGolden", s.alertGolden)
+            .putBoolean("alertCheckin", s.alertCheckin)
             .putBoolean("background", s.background)
             .putBoolean("autoScan", s.autoScan)
             .putBoolean("liveMode", s.liveMode)

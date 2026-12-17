@@ -89,6 +89,12 @@ fun SettingsScreen(
                         "50-day average crosses above the 200-day, checked after 4 PM",
                         settings.alertGolden,
                     ) { v -> onChange { it.copy(alertGolden = v) } }
+                    Divider()
+                    ToggleRow(
+                        "Daily check-in",
+                        "One notification after the first scan each trading day, even when nothing qualifies, so you know scanning ran",
+                        settings.alertCheckin,
+                    ) { v -> onChange { it.copy(alertCheckin = v) } }
                 }
             }
         }
