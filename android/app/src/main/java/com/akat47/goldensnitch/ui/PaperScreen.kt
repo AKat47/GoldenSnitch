@@ -1,5 +1,15 @@
 package com.akat47.goldensnitch.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.akat47.goldensnitch.paper.PaperDay
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -89,7 +99,7 @@ fun PaperScreen(
                 }
             }
         }
-        item { SummaryCard(todays, trades) }
+        item { SummaryCard(today, trades) }
 
         if (trades.isEmpty()) {
             item {
@@ -162,46 +172,116 @@ private fun pnlColor(x: Double, none: Boolean = false): Color {
 }
 
 @Composable
-private fun SummaryCard(todays: List<PaperTrade>, all: List<PaperTrade>) {
+private fun SummaryCard(today: String, all: List<PaperTrade>) {
     val gs = LocalGs.current
-    val tradedToday = todays.filter { it.filled }
-    val net = tradedToday.sumOf { it.netPnl }
+    val d = PaperDay.of(all, today)
     val closedAll = all.filter { it.state == PaperState.CLOSED }
     val allNet = closedAll.sumOf { it.netPnl }
     val wins = closedAll.count { it.netPnl > 0 }
-    val avgR = closedAll.mapNotNull { it.rMultiple }.takeIf { it.isNotEmpty() }?.average()
+    val slices = listOf(
+        DonutSlice("Won", d.won, gs.up),
+        DonutSlice("Lost", d.lost, gs.down),
+        DonutSlice("Open", d.open, gs.info),
+        DonutSlice("Waiting", d.waiting, gs.gold),
+        DonutSlice("Cancelled", d.cancelled, gs.muted.copy(alpha = 0.55f)),
+    )
     GsCard {
         Column(Modifier.padding(14.dp)) {
-            Text("Today", style = MaterialTheme.typography.labelMedium, color = gs.muted)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    if (tradedToday.isEmpty()) "₹0" else PaperTrader.rupees(net),
-                    style = MaterialTheme.typography.headlineMedium.merge(Numbers),
-                    color = pnlColor(net, tradedToday.isEmpty()),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (tradedToday.any { it.state == PaperState.OPEN }) "incl. open, after ≈ charges" else "after ≈ charges",
-                    style = MaterialTheme.typography.bodySmall, color = gs.muted,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+                    TradeDonut(slices, Modifier.fillMaxSize())
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (d.filled == 0) "₹0" else PaperTrader.rupees(d.net),
+                            style = MaterialTheme.typography.titleLarge.merge(Numbers),
+                            color = pnlColor(d.net, d.filled == 0),
+                            maxLines = 1,
+                        )
+                        Text("net today", style = MaterialTheme.typography.labelSmall, color = gs.muted)
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("${d.total} orders today", style = MaterialTheme.typography.titleSmall)
+                    slices.forEach { sl ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(sl.color))
+                            Spacer(Modifier.width(7.dp))
+                            Text(sl.label, style = MaterialTheme.typography.bodySmall, color = gs.muted, modifier = Modifier.weight(1f))
+                            Text(
+                                sl.count.toString(),
+                                style = MaterialTheme.typography.labelLarge.merge(Numbers),
+                                color = if (sl.count == 0) gs.muted else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.height(6.dp))
-            val wonToday = tradedToday.count { it.state == PaperState.CLOSED && it.netPnl > 0 }
-            val lostToday = tradedToday.count { it.state == PaperState.CLOSED && it.netPnl <= 0 }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                SummaryStat("Invested today", Fmt.inr(d.invested), "${d.filled} filled")
+                SummaryStat("In market now", Fmt.inr(d.inMarket), "${d.open} open")
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                SummaryStat("Closed trades", if (d.closed == 0) "—" else PaperTrader.rupees(d.closedPnl), "${d.closed} closed", if (d.closed == 0) null else d.closedPnl)
+                SummaryStat("Open trades", if (d.open == 0) "—" else PaperTrader.rupees(d.openPnl), "at the latest price", if (d.open == 0) null else d.openPnl)
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
-                "${todays.size} orders · ${tradedToday.size} filled · $wonToday won · $lostToday lost · " +
-                    "${todays.count { it.state == PaperState.OPEN }} open",
-                style = MaterialTheme.typography.bodyMedium,
+                "Profit is after ≈ charges." + if (closedAll.isNotEmpty()) {
+                    " All time: ${PaperTrader.rupees(allNet)} over ${closedAll.size} trades, ${(wins * 100.0 / closedAll.size).toInt()}% won."
+                } else "",
+                style = MaterialTheme.typography.bodySmall, color = gs.muted,
             )
-            if (closedAll.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "All time: ${PaperTrader.rupees(allNet)} over ${closedAll.size} trades · " +
-                        "${(wins * 100.0 / closedAll.size).toInt()}% won" + (avgR?.let { " · avg ${Fmt.num(it, 2)}R" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall, color = gs.muted,
-                )
-            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.SummaryStat(label: String, value: String, sub: String, tone: Double? = null) {
+    val gs = LocalGs.current
+    Column(Modifier.weight(1f)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = gs.muted)
+        Text(
+            value, style = MaterialTheme.typography.titleMedium.merge(Numbers), maxLines = 1,
+            color = if (tone == null) MaterialTheme.colorScheme.onSurface else pnlColor(tone),
+        )
+        Text(sub, style = MaterialTheme.typography.labelSmall, color = gs.muted, maxLines = 1)
+    }
+}
+
+private class DonutSlice(val label: String, val count: Int, val color: Color)
+
+/** Ring of today's orders by outcome; an empty day draws a plain grey ring. */
+@Composable
+private fun TradeDonut(slices: List<DonutSlice>, modifier: Modifier = Modifier) {
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    Canvas(modifier) {
+        val stroke = 14.dp.toPx()
+        val inset = stroke / 2
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        val topLeft = Offset(inset, inset)
+        val total = slices.sumOf { it.count }
+        if (total == 0) {
+            drawArc(track, 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
+            return@Canvas
+        }
+        val shown = slices.filter { it.count > 0 }
+        val gap = if (shown.size > 1) 3f else 0f
+        var start = -90f
+        shown.forEach { sl ->
+            val sweep = 360f * sl.count / total
+            drawArc(sl.color, start + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Butt))
+            start += sweep
         }
     }
 }
