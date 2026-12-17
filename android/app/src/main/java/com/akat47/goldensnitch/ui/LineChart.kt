@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -78,10 +79,18 @@ fun LineChart(
     val maxV = hi + pad
     val count = lines.maxOfOrNull { it.values.size } ?: 0
 
+    // The gutter is as wide as the widest tag, so no tag gets clipped.
+    val density = LocalDensity.current
+    val tagTexts = levels.map { "${it.label} ${Fmt.num(it.value)}" } + listOfNotNull(lastPrice?.let { Fmt.num(it) })
+    val gutterDp = with(density) {
+        val widest = tagTexts.maxOfOrNull { measurer.measure(it, tagStyle).size.width } ?: 0
+        (widest + 14.dp.roundToPx()).toDp().coerceIn(52.dp, 112.dp)
+    }
+
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(height)) {
             if (count < 2) return@Canvas
-            val gutter = 60.dp.toPx()
+            val gutter = gutterDp.toPx()
             val w = size.width - gutter
             val h = size.height
             fun x(i: Int) = w * i / (count - 1)
@@ -174,7 +183,7 @@ fun LineChart(
             }
         }
         Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth().padding(end = 60.dp)) {
+        Row(Modifier.fillMaxWidth().padding(end = gutterDp)) {
             Text(startLabel, style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.weight(1f))
             Text(endLabel, style = MaterialTheme.typography.labelSmall, color = muted)
         }

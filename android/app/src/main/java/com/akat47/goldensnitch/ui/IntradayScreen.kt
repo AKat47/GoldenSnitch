@@ -359,7 +359,7 @@ fun SignalCard(s: IntradaySignal, status: PlanStatus = PlanStatus.ACTIVE, asOfMs
                 PlanTag(s, status)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "Vol ${Fmt.ratio(s.volRatio)}" + if (s.orbStatus != "inside") ", opening-range ${if (s.orbStatus == "breakout") "break" else "breakdown"}" else "",
+                    "Vol ${Fmt.ratio(s.volRatio)}" + if (s.orbStatus != "inside") ", range ${if (s.orbStatus == "breakout") "break" else "breakdown"}" else "",
                     style = MaterialTheme.typography.labelMedium, color = gs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
