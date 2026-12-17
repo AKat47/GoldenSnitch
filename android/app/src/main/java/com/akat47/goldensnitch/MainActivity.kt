@@ -40,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.akat47.goldensnitch.data.PlanStatus
+import com.akat47.goldensnitch.engine.IntradaySignal
 import com.akat47.goldensnitch.notify.Notifier
 import com.akat47.goldensnitch.ui.AlertsScreen
 import com.akat47.goldensnitch.ui.Detail
@@ -117,6 +119,11 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
 
     var tab by rememberSaveable { mutableStateOf(Tab.INTRADAY) }
     var detail by remember { mutableStateOf<Detail?>(null) }
+    /** A signal with its scan time and whether its plan still stands. */
+    fun signalDetail(s: IntradaySignal): Detail.Signal {
+        val scan = intraday
+        return Detail.Signal(s, scan?.planStatus(s, now) ?: PlanStatus.ACTIVE, scan?.atMs)
+    }
     var notificationsAllowed by remember { mutableStateOf(Notifier.enabled(context)) }
     var seenAlerts by rememberSaveable { mutableStateOf(0) }
 
@@ -149,7 +156,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
         tab = r.first
         val ticker = r.second
         if (ticker != null) {
-            intraday?.signals?.firstOrNull { it.ticker == ticker }?.let { detail = Detail.Signal(it, intraday?.reviewOnly == true) }
+            intraday?.signals?.firstOrNull { it.ticker == ticker }?.let { detail = signalDetail(it) }
                 ?: golden?.results?.firstOrNull { it.ticker == ticker }?.let { detail = Detail.Cross(it) }
         }
         onRequestHandled()
@@ -175,7 +182,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onBuildUniverse = vm::buildUniverse,
                     onScan = vm::scanIntraday,
                     onCancel = vm::cancelIntraday,
-                    onOpen = { detail = Detail.Signal(it, intraday?.reviewOnly == true) },
+                    onOpen = { detail = signalDetail(it) },
                     contentPadding = padding,
                     live = live,
                 )
@@ -198,7 +205,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onOpen = { a ->
                         val t = a.ticker
                         when (a.kind) {
-                            "intraday" -> intraday?.signals?.firstOrNull { it.ticker == t }?.let { detail = Detail.Signal(it, intraday?.reviewOnly == true) }
+                            "intraday" -> intraday?.signals?.firstOrNull { it.ticker == t }?.let { detail = signalDetail(it) }
                                 ?: run { tab = Tab.INTRADAY }
                             "golden" -> golden?.results?.firstOrNull { it.ticker == t }?.let { detail = Detail.Cross(it) }
                                 ?: run { tab = Tab.GOLDEN }
@@ -228,7 +235,10 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
     }
 
     detail?.let { d ->
-        DetailSheet(d, loadHistory = { t, intra -> vm.history(t, intra) }, onDismiss = { detail = null })
+        // Re-check while the sheet is open: a plan expires at 15:30 even if you're looking at it.
+        val scan = intraday
+        val shown = if (d is Detail.Signal && scan != null && scan.atMs == d.asOfMs) d.copy(status = scan.planStatus(d.s, now)) else d
+        DetailSheet(shown, loadHistory = { t, intra -> vm.history(t, intra) }, onDismiss = { detail = null })
     }
 }
 

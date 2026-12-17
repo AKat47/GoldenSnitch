@@ -34,6 +34,7 @@ import com.akat47.goldensnitch.Fmt
 import com.akat47.goldensnitch.JobState
 import com.akat47.goldensnitch.Market
 import com.akat47.goldensnitch.data.IntradayScan
+import com.akat47.goldensnitch.data.PlanStatus
 import com.akat47.goldensnitch.data.UniverseCache
 import com.akat47.goldensnitch.engine.IntradaySignal
 import com.akat47.goldensnitch.engine.Ist
@@ -127,7 +128,7 @@ fun IntradayScreen(
             Column {
                 SectionTitle(
                     if (shown === scanToday) "Signals · ${Ist.hhmm(shown.atMs)}"
-                    else "Last session's signals · ${shown.atMs.let { Ist.dateStr(it) }} ${Ist.hhmm(shown.atMs)}",
+                    else "Last session's signals · ${Ist.dayMonth(shown.atMs)} ${Ist.hhmm(shown.atMs)}",
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -146,8 +147,9 @@ fun IntradayScreen(
             }
         }
 
-        val reviewOnly = shown.reviewOnly
-        if (reviewOnly && shown === scanToday) {
+        if (shown.sessionClosed(now)) {
+            item { SessionClosedBanner(Ist.dayMonth(shown.atMs)) }
+        } else if (shown.reviewOnly && shown === scanToday) {
             item { CutoffBanner(Ist.hhmm(shown.atMs)) }
         }
 
@@ -160,7 +162,7 @@ fun IntradayScreen(
                 )
             }
         } else {
-            items(filtered, key = { it.ticker }) { s -> SignalCard(s, reviewOnly) { onOpen(s) } }
+            items(filtered, key = { it.ticker }) { s -> SignalCard(s, shown.planStatus(s, now), shown.atMs) { onOpen(s) } }
         }
     }
 }
@@ -292,10 +294,11 @@ private fun UniverseCard(universe: UniverseCache?, onBuild: () -> Unit, onScan: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SignalCard(s: IntradaySignal, reviewOnly: Boolean = false, onClick: () -> Unit) {
+fun SignalCard(s: IntradaySignal, status: PlanStatus = PlanStatus.ACTIVE, asOfMs: Long? = null, onClick: () -> Unit) {
     val gs = LocalGs.current
     val dirColor = if (s.isBull) gs.up else gs.down
-    GsCard(onClick = onClick, accent = if (s.isTrigger && !reviewOnly) dirColor.copy(alpha = 0.55f) else null) {
+    val expired = status == PlanStatus.EXPIRED
+    GsCard(onClick = onClick, accent = if (s.isTrigger && status == PlanStatus.ACTIVE) dirColor.copy(alpha = 0.55f) else null) {
         Column(Modifier.padding(16.dp)) {
             // Row 1: ticker, direction, score
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -317,6 +320,9 @@ fun SignalCard(s: IntradaySignal, reviewOnly: Boolean = false, onClick: () -> Un
                         s.signalType, style = MaterialTheme.typography.labelSmall,
                         color = if (s.isStrong) gs.gold else gs.info,
                     )
+                    if (asOfMs != null) {
+                        Text(Fmt.asOf(asOfMs), style = MaterialTheme.typography.labelSmall, color = gs.muted, maxLines = 1)
+                    }
                 }
             }
 
@@ -332,7 +338,7 @@ fun SignalCard(s: IntradaySignal, reviewOnly: Boolean = false, onClick: () -> Un
                     color = if (change >= 0) gs.up else gs.down,
                 )
                 Spacer(Modifier.weight(1f))
-                StateBadge(s, reviewOnly)
+                StateBadge(s, status)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -340,9 +346,10 @@ fun SignalCard(s: IntradaySignal, reviewOnly: Boolean = false, onClick: () -> Un
             Spacer(Modifier.height(12.dp))
             // Row 3: trade levels
             Row {
-                LevelCell("Entry", Fmt.price(s.entry))
-                LevelCell("Stop", Fmt.price(s.sl), gs.down)
-                LevelCell("T1", Fmt.price(s.t1), gs.up)
+                // An expired plan's levels are greyed: they no longer mean anything.
+                LevelCell("Entry", Fmt.price(s.entry), if (expired) gs.muted else MaterialTheme.colorScheme.onSurface)
+                LevelCell("Stop", Fmt.price(s.sl), if (expired) gs.muted else gs.down)
+                LevelCell("T1", Fmt.price(s.t1), if (expired) gs.muted else gs.up)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -358,11 +365,13 @@ fun SignalCard(s: IntradaySignal, reviewOnly: Boolean = false, onClick: () -> Un
 }
 
 @Composable
-private fun StateBadge(s: IntradaySignal, reviewOnly: Boolean) {
+private fun StateBadge(s: IntradaySignal, status: PlanStatus) {
     val gs = LocalGs.current
-    if (reviewOnly) {
-        Pill("After 14:45 · no entry", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
-        return
+    when (status) {
+        PlanStatus.ACTIVE -> Unit
+        PlanStatus.REVIEW_ONLY -> return Pill("After 14:45 · no entry", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+        PlanStatus.EXPIRED -> return Pill("Expired at close", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+        PlanStatus.CLOSED -> return Pill("Triggered · day closed", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
     }
     when (s.entryState) {
         "TRIGGER" -> Pill(
@@ -372,6 +381,23 @@ private fun StateBadge(s: IntradaySignal, reviewOnly: Boolean) {
         )
         "WAITING_ENTRY" -> Pill("⏳ Pullback", gs.gold, gs.goldContainer)
         else -> Pill("◎ Detected", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+    }
+}
+
+/** Shown once the scan's session has closed (15:30), e.g. the next morning. */
+@Composable
+private fun SessionClosedBanner(day: String) {
+    val gs = LocalGs.current
+    GsCard {
+        Column(Modifier.padding(16.dp)) {
+            Text("Session closed · $day", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Plans that hadn't triggered by 15:30 have expired, and triggered trades were squared off at the close. " +
+                    "Fresh signals start at 09:35 on the next trading day.",
+                style = MaterialTheme.typography.bodySmall, color = gs.muted,
+            )
+        }
     }
 }
 

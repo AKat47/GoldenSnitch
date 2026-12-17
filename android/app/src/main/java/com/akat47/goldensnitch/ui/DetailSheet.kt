@@ -37,11 +37,17 @@ import androidx.compose.ui.unit.dp
 import com.akat47.goldensnitch.Fmt
 import com.akat47.goldensnitch.data.PriceHistory
 import com.akat47.goldensnitch.engine.GoldenResult
+import com.akat47.goldensnitch.data.PlanStatus
 import com.akat47.goldensnitch.engine.IntradaySignal
 
 sealed interface Detail {
     val ticker: String
-    data class Signal(val s: IntradaySignal, val reviewOnly: Boolean = false) : Detail { override val ticker get() = s.ticker }
+    /** [asOfMs] is when the scan that scored it ran; [status] says whether its plan still stands. */
+    data class Signal(
+        val s: IntradaySignal,
+        val status: PlanStatus = PlanStatus.ACTIVE,
+        val asOfMs: Long? = null,
+    ) : Detail { override val ticker get() = s.ticker }
     data class Cross(val r: GoldenResult) : Detail { override val ticker get() = r.ticker }
 }
 
@@ -76,7 +82,7 @@ fun DetailContent(detail: Detail, history: PriceHistory?, loading: Boolean, modi
             .padding(bottom = 24.dp),
     ) {
         when (detail) {
-            is Detail.Signal -> SignalHeader(detail.s)
+            is Detail.Signal -> SignalHeader(detail.s, detail.asOfMs)
             is Detail.Cross -> CrossHeader(detail.r)
         }
         Spacer(Modifier.height(16.dp))
@@ -93,7 +99,7 @@ fun DetailContent(detail: Detail, history: PriceHistory?, loading: Boolean, modi
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(12.dp))
         when (detail) {
-            is Detail.Signal -> SignalStats(detail.s, detail.reviewOnly)
+            is Detail.Signal -> SignalStats(detail.s, detail.status)
             is Detail.Cross -> CrossStats(detail.r)
         }
 
@@ -151,7 +157,7 @@ private fun HistoryChart(detail: Detail, h: PriceHistory) {
 }
 
 @Composable
-private fun SignalHeader(s: IntradaySignal) {
+private fun SignalHeader(s: IntradaySignal, asOfMs: Long?) {
     val gs = LocalGs.current
     val dirColor = if (s.isBull) gs.up else gs.down
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,7 +165,12 @@ private fun SignalHeader(s: IntradaySignal) {
             Text(s.ticker, style = MaterialTheme.typography.headlineSmall)
             Text(s.name, style = MaterialTheme.typography.bodyMedium, color = gs.muted, maxLines = 1)
         }
-        ScoreRing(s.score, if (s.isStrong) gs.gold else gs.info)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ScoreRing(s.score, if (s.isStrong) gs.gold else gs.info)
+            if (asOfMs != null) {
+                Text(Fmt.asOf(asOfMs), style = MaterialTheme.typography.labelSmall, color = gs.muted, maxLines = 1)
+            }
+        }
     }
     Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -173,18 +184,28 @@ private fun SignalHeader(s: IntradaySignal) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SignalStats(s: IntradaySignal, reviewOnly: Boolean) {
+private fun SignalStats(s: IntradaySignal, status: PlanStatus) {
     val gs = LocalGs.current
-    Text("Trade plan", style = MaterialTheme.typography.titleSmall)
+    val expired = status == PlanStatus.EXPIRED
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Trade plan", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.weight(1f))
+        when (status) {
+            PlanStatus.ACTIVE -> Unit
+            PlanStatus.REVIEW_ONLY -> Pill("After 14:45 · no entry", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+            PlanStatus.EXPIRED -> Pill("Expired at close", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+            PlanStatus.CLOSED -> Pill("Triggered · day closed", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+        }
+    }
     Spacer(Modifier.height(8.dp))
     Row {
-        LevelCell("Entry", Fmt.price(s.entry))
-        LevelCell("Stop loss", Fmt.price(s.sl), gs.down)
+        LevelCell("Entry", Fmt.price(s.entry), if (expired) gs.muted else MaterialTheme.colorScheme.onSurface)
+        LevelCell("Stop loss", Fmt.price(s.sl), if (expired) gs.muted else gs.down)
     }
     Spacer(Modifier.height(10.dp))
     Row {
-        LevelCell("Target 1", Fmt.price(s.t1), gs.up)
-        LevelCell("Target 2", Fmt.price(s.t2), gs.up)
+        LevelCell("Target 1", Fmt.price(s.t1), if (expired) gs.muted else gs.up)
+        LevelCell("Target 2", Fmt.price(s.t2), if (expired) gs.muted else gs.up)
     }
     Spacer(Modifier.height(6.dp))
     Text("Reward : risk ${Fmt.num(s.rr, 1)} · ATR ${s.atr?.let { Fmt.price(it) } ?: "—"} (${Fmt.num(s.atrPct)}%)",
@@ -204,12 +225,20 @@ private fun SignalStats(s: IntradaySignal, reviewOnly: Boolean) {
         MetricChip("Since open", Fmt.pct(s.changePct), if (s.changePct >= 0) gs.up else gs.down)
     }
     Spacer(Modifier.height(12.dp))
-    Text(stateExplainer(s, reviewOnly), style = MaterialTheme.typography.bodyMedium, color = gs.muted)
+    Text(stateExplainer(s, status), style = MaterialTheme.typography.bodyMedium, color = gs.muted)
 }
 
-fun stateExplainer(s: IntradaySignal, reviewOnly: Boolean = false): String = if (reviewOnly) {
-    "Found after the 14:45 cut-off — too late for a new intraday trade. Shown for review only."
-} else when (s.entryState) {
+fun stateExplainer(s: IntradaySignal, status: PlanStatus = PlanStatus.ACTIVE): String = when (status) {
+    PlanStatus.EXPIRED ->
+        "Expired at the close: the entry didn't trigger before 15:30, so this plan is void. Intraday plans don't carry over to the next session — wait for a fresh signal."
+    PlanStatus.CLOSED ->
+        "The entry triggered during that session. Intraday trades are squared off by the close, so this is a record, not a live trade."
+    PlanStatus.REVIEW_ONLY ->
+        "Found after the 14:45 cut-off — too late for a new intraday trade. Shown for review only."
+    PlanStatus.ACTIVE -> activeExplainer(s)
+}
+
+private fun activeExplainer(s: IntradaySignal): String = when (s.entryState) {
     "TRIGGER" -> "Entry triggered: price pulled back to EMA 9 / VWAP and has now broken the previous candle's ${if (s.isBull) "high" else "low"}."
     "WAITING_ENTRY" -> "Waiting for entry: price is near EMA 9 / VWAP. A break of the previous candle's ${if (s.isBull) "high" else "low"} triggers the trade."
     else -> "Detected: momentum is there but price hasn't pulled back yet — don't chase."

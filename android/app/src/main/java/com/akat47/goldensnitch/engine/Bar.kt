@@ -37,6 +37,17 @@ object Ist {
     }
 
     fun isWeekday(epochMs: Long) = dayOfWeek(epochMs) in 1..5
+
+    /** "17 Dec" in IST. */
+    fun dayMonth(epochMs: Long): String = shifted(epochMs).let {
+        "${it.dayOfMonth} " + it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+    }
+
+    /** [mins] past IST midnight on the IST day of [epochMs], as epoch ms. */
+    fun atMins(epochMs: Long, mins: Int): Long {
+        val ist = epochMs + OFFSET_MS
+        return ist - Math.floorMod(ist, 86_400_000L) - OFFSET_MS + mins * 60_000L
+    }
 }
 
 /** UTC calendar date of an epoch-seconds timestamp (what the web app's toISOString() gave). */

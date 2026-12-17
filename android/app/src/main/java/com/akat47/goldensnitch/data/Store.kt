@@ -25,6 +25,18 @@ data class Settings(
     val liveMode: Boolean = false,
 )
 
+/** A signal's trade plan over the day. */
+enum class PlanStatus {
+    /** Today's session, scanned by 14:45: the plan can be traded. */
+    ACTIVE,
+    /** Scanned after the 14:45 cut-off: too late for a new trade. */
+    REVIEW_ONLY,
+    /** Never triggered before the 15:30 close: the plan is void. */
+    EXPIRED,
+    /** Triggered during the session, which has now closed: intraday trades were squared off. */
+    CLOSED,
+}
+
 data class UniverseCache(val date: String, val builtAtMs: Long, val checked: Int, val stocks: List<UniverseStock>)
 
 data class IntradayScan(
@@ -41,6 +53,18 @@ data class IntradayScan(
 
     /** Scanned after the 14:45 cut-off: shown for review, never alerted or traded. */
     val reviewOnly: Boolean get() = !noTradeWindow && Ist.minsOf(atMs) > Intraday.NEW_ENTRY_CUTOFF
+
+    /** 15:30 IST on the scan's day. Intraday plans never carry over; a weekend scan is closed from the start. */
+    val closesAtMs: Long get() = if (Ist.isWeekday(atMs)) Ist.atMins(atMs, Intraday.MARKET_CLOSE) else atMs
+
+    fun sessionClosed(nowMs: Long): Boolean = nowMs >= closesAtMs
+
+    /** What [s]'s trade plan means at [nowMs]. */
+    fun planStatus(s: IntradaySignal, nowMs: Long): PlanStatus = when {
+        sessionClosed(nowMs) -> if (s.isTrigger) PlanStatus.CLOSED else PlanStatus.EXPIRED
+        reviewOnly -> PlanStatus.REVIEW_ONLY
+        else -> PlanStatus.ACTIVE
+    }
 
     companion object {
         const val SOURCE_YAHOO = "yahoo"

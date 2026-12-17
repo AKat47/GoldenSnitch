@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onRoot
 import com.akat47.goldensnitch.data.AlertItem
 import com.akat47.goldensnitch.data.GoldenScan
 import com.akat47.goldensnitch.data.IntradayScan
+import com.akat47.goldensnitch.data.PlanStatus
 import com.akat47.goldensnitch.data.PriceHistory
 import com.akat47.goldensnitch.data.Settings
 import com.akat47.goldensnitch.data.UniverseCache
@@ -124,7 +125,27 @@ class ScreenshotTest {
     @Test
     fun detail() = shot("6-detail") {
         Box(Modifier.fillMaxSize()) {
-            DetailContent(Detail.Signal(Samples.signals[0]), Samples.history(), loading = false)
+            DetailContent(Detail.Signal(Samples.signals[0], asOfMs = now - 3 * 60_000L), Samples.history(), loading = false)
+        }
+    }
+
+    /** Next morning: yesterday's plans that never triggered show as expired. */
+    @Test
+    fun intradayNextMorning() = shot("14-intraday-next-morning") {
+        val nextMorning = now + (21 * 60 + 20) * 60_000L   // Tue 09:05
+        AppScaffold(Tab.INTRADAY, unread = 0, onTab = {}) { p ->
+            IntradayScreen(
+                universe = Samples.universe(now), scan = Samples.intraday(now), job = null, now = nextMorning,
+                autoScan = true, onBuildUniverse = {}, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p,
+            )
+        }
+    }
+
+    @Test
+    fun detailExpired() = shot("15-detail-expired") {
+        val s = Samples.signals.first { !it.isTrigger }
+        Box(Modifier.fillMaxSize()) {
+            DetailContent(Detail.Signal(s, PlanStatus.EXPIRED, now - 3 * 60_000L), Samples.history(), loading = false)
         }
     }
 

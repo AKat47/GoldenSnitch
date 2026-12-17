@@ -24,6 +24,9 @@ object Fmt {
 
     fun ratio(x: Double): String = fmt(x, 1) + "×"
 
+    /** "as of 17 Dec 11:42" (IST): when a score was computed. */
+    fun asOf(epochMs: Long): String = "as of ${com.akat47.goldensnitch.engine.Ist.dayMonth(epochMs)} ${com.akat47.goldensnitch.engine.Ist.hhmm(epochMs)}"
+
     fun compact(x: Double): String = when {
         x >= 1e7 -> fmt(x / 1e7, 1) + " Cr"
         x >= 1e5 -> fmt(x / 1e5, 1) + " L"
