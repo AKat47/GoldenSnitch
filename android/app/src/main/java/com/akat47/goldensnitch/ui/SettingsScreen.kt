@@ -65,7 +65,7 @@ fun SettingsScreen(
             top = contentPadding.calculateTopPadding() + 8.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { ScreenHeader("Settings", "Alerts, background scans and data") }
 
@@ -156,7 +156,7 @@ fun SettingsScreen(
                         settings.paperTrading,
                     ) { v -> onChange { it.copy(paperTrading = v) } }
                     if (settings.paperTrading) {
-                        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+                        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
                             Text("Risk per trade", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 "Shares are sized so a stop-loss costs about this much (max ₹2 lakh of stock per trade)",
@@ -181,7 +181,7 @@ fun SettingsScreen(
                     context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
             }) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(14.dp)) {
                     Text("Battery optimisation", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -195,7 +195,7 @@ fun SettingsScreen(
         item { SectionTitle("About") }
         item {
             GsCard {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(14.dp)) {
                     Text("Data", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "With live mode on, intraday prices stream from Angel One and the scan runs the moment each 5-minute candle closes. " +
@@ -229,7 +229,7 @@ private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (
         Modifier
             .fillMaxWidth()
             .clickable { onChange(!checked) }
-            .padding(16.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -245,7 +245,7 @@ private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (
 @Composable
 private fun ScannerStatus(live: LiveStatus) {
     val gs = LocalGs.current
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+    Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
         val source = if (live.state == LiveState.OFF) "" else if (live.isYahoo) " · Yahoo" else " · Angel One"
         Text("Status: ${if (live.isYahoo && live.state == LiveState.LIVE) "On" else live.state.label}$source", style = MaterialTheme.typography.titleSmall)
         val detail = buildList {
@@ -284,7 +284,7 @@ private fun AngelCard(
                     onCancel = if (hasCreds) ({ editing = false }) else null,
                 )
             } else {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(14.dp)) {
                     Text("Angel One · ${creds!!.clientCode.uppercase()}", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(2.dp))
                     Text(

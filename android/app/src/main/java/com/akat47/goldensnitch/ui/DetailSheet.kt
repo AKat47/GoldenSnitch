@@ -1,5 +1,27 @@
 package com.akat47.goldensnitch.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import kotlin.math.max
+import kotlin.math.min
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +89,7 @@ fun DetailSheet(
         loading = false
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = LocalGs.current.card) {
         DetailContent(detail, history, loading, Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding())
     }
 }
@@ -75,6 +97,7 @@ fun DetailSheet(
 /** Sheet body — stateless so it can be screenshot-tested. */
 @Composable
 fun DetailContent(detail: Detail, history: PriceHistory?, loading: Boolean, modifier: Modifier = Modifier) {
+    val gs = LocalGs.current
     Column(
         modifier
             .fillMaxWidth()
@@ -82,41 +105,43 @@ fun DetailContent(detail: Detail, history: PriceHistory?, loading: Boolean, modi
             .padding(bottom = 24.dp),
     ) {
         when (detail) {
-            is Detail.Signal -> SignalHeader(detail.s, detail.asOfMs)
+            is Detail.Signal -> SignalHeader(detail.s, detail.status, detail.asOfMs)
             is Detail.Cross -> CrossHeader(detail.r)
         }
         Spacer(Modifier.height(16.dp))
 
-        Box(Modifier.fillMaxWidth().height(270.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(252.dp), contentAlignment = Alignment.Center) {
             when {
-                loading -> CircularProgressIndicator()
-                history == null -> Text("Chart unavailable right now", color = LocalGs.current.muted)
+                loading -> CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+                history == null -> Text("Chart unavailable right now", style = MaterialTheme.typography.bodySmall, color = gs.muted)
                 else -> HistoryChart(detail, history)
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         when (detail) {
             is Detail.Signal -> SignalStats(detail.s, detail.status)
             is Detail.Cross -> CrossStats(detail.r)
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         val context = LocalContext.current
         OutlinedButton(
             onClick = {
                 val url = "https://www.tradingview.com/chart/?symbol=NSE:${detail.ticker}"
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Open in TradingView") }
-        Spacer(Modifier.height(8.dp))
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) { Text("Open in TradingView", style = MaterialTheme.typography.labelLarge) }
+        Spacer(Modifier.height(10.dp))
         Text(
             "Prices from Yahoo Finance, which can lag NSE by up to 15 minutes. Not investment advice.",
             style = MaterialTheme.typography.bodySmall,
-            color = LocalGs.current.muted,
+            color = gs.muted,
         )
     }
 }
@@ -130,55 +155,68 @@ private fun HistoryChart(detail: Detail, h: PriceHistory) {
             val s = detail.s
             LineChart(
                 lines = listOf(
-                    ChartLine("Price", h.closes, primary, 2f),
-                    ChartLine("VWAP", h.overlays["VWAP"] ?: emptyList(), gs.info, 1.4f),
-                    ChartLine("EMA 9", h.overlays["EMA 9"] ?: emptyList(), gs.gold, 1.4f, dashed = true),
+                    ChartLine("Price", h.closes, if (s.isBull) gs.up else gs.down, 2f),
+                    ChartLine("VWAP", h.overlays["VWAP"] ?: emptyList(), gs.info, 1.3f),
+                    ChartLine("EMA 9", h.overlays["EMA 9"] ?: emptyList(), gs.gold, 1.3f, dashed = true),
                 ),
                 levels = listOf(
-                    ChartLevel("Entry", s.entry, gs.info),
+                    ChartLevel("Entry", s.entry, primary),
                     ChartLevel("SL", s.sl, gs.down),
                     ChartLevel("T1", s.t1, gs.up),
                 ),
                 startLabel = h.firstLabel,
                 endLabel = h.lastLabel,
+                height = 206.dp,
             )
         }
         is Detail.Cross -> LineChart(
             lines = listOf(
                 ChartLine("Close", h.closes, primary, 1.8f),
-                ChartLine("50-day", h.overlays["50-day"] ?: emptyList(), gs.gold, 1.6f),
-                ChartLine("200-day", h.overlays["200-day"] ?: emptyList(), gs.info, 1.6f),
+                ChartLine("50-day", h.overlays["50-day"] ?: emptyList(), gs.gold, 1.5f),
+                ChartLine("200-day", h.overlays["200-day"] ?: emptyList(), gs.info, 1.5f),
             ),
             levels = emptyList(),
             startLabel = h.firstLabel,
             endLabel = h.lastLabel,
+            height = 206.dp,
         )
     }
 }
 
 @Composable
-private fun SignalHeader(s: IntradaySignal, asOfMs: Long?) {
+private fun SignalHeader(s: IntradaySignal, status: PlanStatus, asOfMs: Long?) {
     val gs = LocalGs.current
-    val dirColor = if (s.isBull) gs.up else gs.down
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(s.ticker, style = MaterialTheme.typography.headlineSmall)
-            Text(s.name, style = MaterialTheme.typography.bodyMedium, color = gs.muted, maxLines = 1)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ScoreRing(s.score, if (s.isStrong) gs.gold else gs.info)
-            if (asOfMs != null) {
-                Text(Fmt.asOf(asOfMs), style = MaterialTheme.typography.labelSmall, color = gs.muted, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s.ticker, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+                Spacer(Modifier.width(6.dp))
+                Text(if (s.isBull) "▲" else "▼", color = if (s.isBull) gs.up else gs.down, style = MaterialTheme.typography.titleMedium)
             }
+            Text(s.name, style = MaterialTheme.typography.bodySmall, color = gs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Spacer(Modifier.width(12.dp))
+        ScoreTile(s.score, s.isStrong, size = 52.dp)
     }
-    Spacer(Modifier.height(10.dp))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(Fmt.price(s.ltp), style = MaterialTheme.typography.titleLarge.merge(Numbers))
-        val change = s.dayChangePct ?: s.changePct
-        Text(Fmt.pct(change), style = MaterialTheme.typography.titleMedium.merge(Numbers), color = if (change >= 0) gs.up else gs.down)
-        Spacer(Modifier.weight(1f))
-        Pill(if (s.isBull) "▲ BULL" else "▼ BEAR", dirColor, if (s.isBull) gs.upContainer else gs.downContainer)
+    Spacer(Modifier.height(12.dp))
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(Fmt.price(s.ltp), style = MaterialTheme.typography.displaySmall)
+        Spacer(Modifier.width(10.dp))
+        ChangeText(s.dayChangePct ?: s.changePct, MaterialTheme.typography.titleMedium)
+        Text(
+            if (s.dayChangePct != null) " today" else " since open",
+            style = MaterialTheme.typography.bodySmall, color = gs.muted,
+            modifier = Modifier.padding(bottom = 2.dp),
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PlanTag(s, status)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            (if (s.isStrong) "Strong" else "Watch") + (asOfMs?.let { ", ${Fmt.asOf(it)}" } ?: ""),
+            style = MaterialTheme.typography.labelMedium, color = gs.muted, maxLines = 1,
+        )
     }
 }
 
@@ -188,44 +226,160 @@ private fun SignalStats(s: IntradaySignal, status: PlanStatus) {
     val gs = LocalGs.current
     val expired = status == PlanStatus.EXPIRED
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Trade plan", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.weight(1f))
-        when (status) {
-            PlanStatus.ACTIVE -> Unit
-            PlanStatus.REVIEW_ONLY -> Pill("After 14:45 · no entry", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
-            PlanStatus.EXPIRED -> Pill("Expired at close", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
-            PlanStatus.CLOSED -> Pill("Triggered · day closed", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-    Row {
-        LevelCell("Entry", Fmt.price(s.entry), if (expired) gs.muted else MaterialTheme.colorScheme.onSurface)
-        LevelCell("Stop loss", Fmt.price(s.sl), if (expired) gs.muted else gs.down)
-    }
-    Spacer(Modifier.height(10.dp))
-    Row {
-        LevelCell("Target 1", Fmt.price(s.t1), if (expired) gs.muted else gs.up)
-        LevelCell("Target 2", Fmt.price(s.t2), if (expired) gs.muted else gs.up)
+        Text("Trade plan", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(
+            "T2 pays ${Fmt.num(s.rr, 1)}× the risk",
+            style = MaterialTheme.typography.labelMedium, color = gs.muted,
+        )
     }
     Spacer(Modifier.height(6.dp))
-    Text("Reward : risk ${Fmt.num(s.rr, 1)} · ATR ${s.atr?.let { Fmt.price(it) } ?: "—"} (${Fmt.num(s.atrPct)}%)",
-        style = MaterialTheme.typography.bodySmall, color = gs.muted)
+    PlanLadder(s, dim = expired)
+    Spacer(Modifier.height(4.dp))
+    val risk = kotlin.math.abs(s.entry - s.sl)
+    val reward = kotlin.math.abs(s.t1 - s.entry)
+    Text(
+        "Risk ${Fmt.price(risk)} a share to the stop, ${Fmt.price(reward)} to T1." +
+            (s.atr?.let { " A typical 5-minute move is ${Fmt.price(it)} (${Fmt.num(s.atrPct)}%)." } ?: ""),
+        style = MaterialTheme.typography.bodySmall, color = gs.muted,
+    )
+    Spacer(Modifier.height(10.dp))
+    Text(stateExplainer(s, status), style = MaterialTheme.typography.bodyMedium)
 
     Spacer(Modifier.height(16.dp))
-    Text("Why it scored ${s.score}", style = MaterialTheme.typography.titleSmall)
-    Spacer(Modifier.height(8.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MetricChip("Volume", Fmt.ratio(s.volRatio) + if (s.volExceptional) " 🔥" else "")
-        MetricChip("vs NIFTY", s.rs?.let { Fmt.pct(it) } ?: "—", if ((s.rs ?: 0.0) >= 0) gs.up else gs.down)
-        MetricChip("VWAP", (if (s.vwapStatus == "above") "Above " else "Below ") + (s.vwap?.let { Fmt.num(it) } ?: ""))
-        MetricChip("ORB", s.orbStatus.replaceFirstChar { it.uppercase() })
-        MetricChip("RSI", s.rsi?.let { Fmt.num(it, 1) } ?: "—")
-        MetricChip("EMA trend", s.emaTrend.replace('-', ' '))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Spacer(Modifier.height(14.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Why it scored ${s.score}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text("points", style = MaterialTheme.typography.labelSmall, color = gs.muted)
+    }
+    Spacer(Modifier.height(4.dp))
+    scoreFactors(s).forEach { FactorRow(it) }
+    Spacer(Modifier.height(10.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         MetricChip("Gap", Fmt.pct(s.gapPct))
         MetricChip("Since open", Fmt.pct(s.changePct), if (s.changePct >= 0) gs.up else gs.down)
+        if (s.volExceptional) MetricChip("Volume", "exceptional", gs.gold)
     }
-    Spacer(Modifier.height(12.dp))
-    Text(stateExplainer(s, status), style = MaterialTheme.typography.bodyMedium, color = gs.muted)
+}
+
+/** One scoring factor: what was seen, and a bar for the points earned out of the maximum. */
+@Composable
+private fun FactorRow(f: ScoreFactor) {
+    val gs = LocalGs.current
+    val full = f.points == f.max
+    val color = when {
+        f.points == 0 -> gs.muted
+        full -> gs.up
+        else -> gs.gold
+    }
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(f.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(112.dp), maxLines = 1)
+        Text(
+            f.value, style = MaterialTheme.typography.bodyMedium.merge(Numbers), color = gs.muted,
+            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            Modifier.width(52.dp).height(6.dp).clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Box(
+                Modifier.fillMaxHeight().fillMaxWidth(f.points.toFloat() / f.max)
+                    .clip(RoundedCornerShape(3.dp)).background(color),
+            )
+        }
+        Text(
+            if (f.points == 0) "0" else "+${f.points}",
+            style = MaterialTheme.typography.labelMedium.merge(Numbers),
+            color = if (f.points == 0) gs.muted else MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(34.dp),
+        )
+    }
+}
+
+private class LadderMark(val name: String, val v: Double, val color: Color)
+
+/**
+ * Stop → entry → targets on one line, to scale, with where the price is now.
+ * Red is the risk side, green the reward side.
+ */
+@Composable
+private fun PlanLadder(s: IntradaySignal, dim: Boolean) {
+    val gs = LocalGs.current
+    val measurer = rememberTextMeasurer()
+    val ink = MaterialTheme.colorScheme.onSurface
+    val muted = gs.muted
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val halo = gs.card
+    val down = if (dim) muted else gs.down
+    val up = if (dim) muted else gs.up
+    val nameStyle = TextStyle(fontFamily = Plex, fontSize = 10.sp, color = muted)
+    val valueStyle = TextStyle(fontFamily = Plex, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink)
+    val nowStyle = TextStyle(fontFamily = Plex, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ink)
+    Canvas(Modifier.fillMaxWidth().height(86.dp)) {
+        val values = listOf(s.sl, s.entry, s.t1, s.t2, s.ltp)
+        val lo = values.min()
+        val hi = values.max()
+        val span = (hi - lo).takeIf { it > 0 } ?: 1.0
+        val padX = 28.dp.toPx()
+        val w = size.width - 2 * padX
+        fun x(v: Double) = (padX + w * (v - lo) / span).toFloat()
+        val ty = 34.dp.toPx()
+        val th = 4.dp.toPx()
+
+        drawRoundRect(track, topLeft = Offset(padX, ty - th / 2), size = Size(w, th), cornerRadius = CornerRadius(th / 2))
+        // risk and reward segments
+        val e = x(s.entry)
+        drawRect(down.copy(alpha = 0.55f), topLeft = Offset(min(e, x(s.sl)), ty - th / 2), size = Size(kotlin.math.abs(e - x(s.sl)), th))
+        drawRect(up.copy(alpha = 0.55f), topLeft = Offset(min(e, x(s.t2)), ty - th / 2), size = Size(kotlin.math.abs(x(s.t2) - e), th))
+
+        // markers + labels below (nudged apart)
+        val marks = listOf(LadderMark("Stop", s.sl, down), LadderMark("Entry", s.entry, ink), LadderMark("T1", s.t1, up), LadderMark("T2", s.t2, up)).sortedBy { it.v }
+        val layouts = marks.map { measurer.measure(Fmt.num(it.v), valueStyle) to measurer.measure(it.name, nameStyle) }
+        val half = layouts.map { (v, n) -> max(v.size.width, n.size.width) / 2f }
+        val cx = FloatArray(marks.size) { x(marks[it].v) }
+        val gap = 8.dp.toPx()
+        repeat(4) {
+            for (i in 1 until cx.size) {
+                val need = half[i - 1] + half[i] + gap
+                if (cx[i] - cx[i - 1] < need) cx[i] = cx[i - 1] + need
+            }
+            val right = size.width - half.last()
+            if (cx.last() > right) {
+                cx[cx.size - 1] = right
+                for (i in cx.size - 2 downTo 0) {
+                    val need = half[i] + half[i + 1] + gap
+                    if (cx[i + 1] - cx[i] < need) cx[i] = cx[i + 1] - need
+                }
+            }
+            if (cx.first() < half.first()) cx[0] = half.first()
+        }
+        marks.forEachIndexed { i, m ->
+            val mx = x(m.v)
+            drawCircle(halo, radius = 6.dp.toPx(), center = Offset(mx, ty))
+            drawCircle(m.color, radius = 4.5.dp.toPx(), center = Offset(mx, ty))
+            val (vl, nl) = layouts[i]
+            val labelTop = ty + 12.dp.toPx()
+            if (kotlin.math.abs(cx[i] - mx) > 2f) {
+                drawLine(m.color.copy(alpha = 0.4f), Offset(mx, ty + 6.dp.toPx()), Offset(cx[i], labelTop - 1.dp.toPx()), strokeWidth = 1f)
+            }
+            drawText(nl, topLeft = Offset(cx[i] - nl.size.width / 2f, labelTop))
+            drawText(vl, topLeft = Offset(cx[i] - vl.size.width / 2f, labelTop + nl.size.height))
+        }
+
+        // where the price is now: a pointer above the line
+        val nx = x(s.ltp)
+        val tri = Path().apply {
+            moveTo(nx, ty - 8.dp.toPx())
+            lineTo(nx - 5.dp.toPx(), ty - 15.dp.toPx())
+            lineTo(nx + 5.dp.toPx(), ty - 15.dp.toPx())
+            close()
+        }
+        drawPath(tri, ink)
+        val now = measurer.measure("Now ${Fmt.num(s.ltp)}", nowStyle)
+        val nowX = (nx - now.size.width / 2f).coerceIn(0f, size.width - now.size.width)
+        drawText(now, topLeft = Offset(nowX, ty - 17.dp.toPx() - now.size.height))
+    }
 }
 
 fun stateExplainer(s: IntradaySignal, status: PlanStatus = PlanStatus.ACTIVE): String = when (status) {
@@ -247,40 +401,42 @@ private fun activeExplainer(s: IntradaySignal): String = when (s.entryState) {
 @Composable
 private fun CrossHeader(r: GoldenResult) {
     val gs = LocalGs.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(r.ticker, style = MaterialTheme.typography.headlineSmall)
-            Text(r.name, style = MaterialTheme.typography.bodyMedium, color = gs.muted, maxLines = 1)
+            Text(r.ticker, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+            Text(r.name, style = MaterialTheme.typography.bodySmall, color = gs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Pill(
-            if (r.isGolden) "✦ Golden" else "✕ Death",
+            if (r.isGolden) "Golden cross" else "Death cross",
             if (r.isGolden) gs.gold else gs.down,
             if (r.isGolden) gs.goldContainer else gs.downContainer,
         )
     }
-    Spacer(Modifier.height(10.dp))
-    Text(Fmt.price(r.ltp), style = MaterialTheme.typography.titleLarge.merge(Numbers))
+    Spacer(Modifier.height(12.dp))
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(Fmt.price(r.ltp), style = MaterialTheme.typography.displaySmall)
+        r.pctSince?.let {
+            Spacer(Modifier.width(10.dp))
+            ChangeText(it, MaterialTheme.typography.titleMedium)
+            Text(" since the cross", style = MaterialTheme.typography.bodySmall, color = gs.muted, modifier = Modifier.padding(bottom = 2.dp))
+        }
+    }
 }
 
 @Composable
 private fun CrossStats(r: GoldenResult) {
     val gs = LocalGs.current
     Row {
-        LevelCell("50-day SMA", Fmt.price(r.sma50), gs.gold)
-        LevelCell("200-day SMA", Fmt.price(r.sma200), gs.info)
+        LevelCell("50-day average", Fmt.price(r.sma50), gs.gold)
+        LevelCell("200-day average", Fmt.price(r.sma200), gs.info)
+        LevelCell("Gap between", Fmt.pct(r.spreadPct), if (r.spreadPct >= 0) gs.up else gs.down)
     }
-    Spacer(Modifier.height(10.dp))
-    Row {
-        LevelCell("Spread", Fmt.pct(r.spreadPct), if (r.spreadPct >= 0) gs.up else gs.down)
-        LevelCell("Since cross", r.pctSince?.let { Fmt.pct(it) } ?: "—", if ((r.pctSince ?: 0.0) >= 0) gs.up else gs.down)
-    }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(12.dp))
     val lc = r.lastCross
     Text(
         if (lc == null) "No crossover in the last ~14 months."
         else "${if (lc.golden) "Golden" else "Death"} cross on ${lc.date} at ${Fmt.price(lc.price)}" +
-            (r.daysSince?.let { " · $it days ago" } ?: ""),
+            (r.daysSince?.let { ", $it days ago." } ?: "."),
         style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.Medium,
     )
 }

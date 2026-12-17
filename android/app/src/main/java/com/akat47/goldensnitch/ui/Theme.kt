@@ -12,6 +12,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.akat47.goldensnitch.R
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.unit.sp
 
 /** Colours with trading meaning, on top of the Material scheme. */
@@ -30,85 +33,105 @@ data class GsColors(
     val cardBorder: Color,
 )
 
+// Cool slate paper, deep navy ink, gold reserved for the score.
 private val LightGs = GsColors(
-    up = Color(0xFF0E7C45), upContainer = Color(0xFFE2F4EA),
-    down = Color(0xFFC0362F), downContainer = Color(0xFFFBE6E4),
-    gold = Color(0xFF9A6B00), goldContainer = Color(0xFFFBEFCB),
-    info = Color(0xFF2257B5), infoContainer = Color(0xFFE5EDFB),
-    muted = Color(0xFF6B6E76),
-    card = Color(0xFFFFFFFF), cardBorder = Color(0xFFE7E4DC),
+    up = Color(0xFF07875A), upContainer = Color(0xFFE1F4EB),
+    down = Color(0xFFD02E46), downContainer = Color(0xFFFCE7EA),
+    gold = Color(0xFF9C6A00), goldContainer = Color(0xFFFFE9A8),
+    info = Color(0xFF2F63D8), infoContainer = Color(0xFFE5EDFD),
+    muted = Color(0xFF5F6B7D),
+    card = Color(0xFFFFFFFF), cardBorder = Color(0xFFDCE2EA),
 )
 
 private val DarkGs = GsColors(
-    up = Color(0xFF3DD68C), upContainer = Color(0xFF123526),
-    down = Color(0xFFFF7A70), downContainer = Color(0xFF3D1A18),
-    gold = Color(0xFFF2B632), goldContainer = Color(0xFF3A2D0A),
-    info = Color(0xFF8AB4FF), infoContainer = Color(0xFF172742),
-    muted = Color(0xFFA2A6AF),
-    card = Color(0xFF181B21), cardBorder = Color(0xFF272B33),
+    up = Color(0xFF2FD08A), upContainer = Color(0xFF0E2E22),
+    down = Color(0xFFFF6B7E), downContainer = Color(0xFF3A1720),
+    gold = Color(0xFFF5BE2A), goldContainer = Color(0xFF3B2E08),
+    info = Color(0xFF82A9FF), infoContainer = Color(0xFF152543),
+    muted = Color(0xFF8D98A9),
+    card = Color(0xFF141B25), cardBorder = Color(0xFF243041),
 )
 
 val LocalGs = staticCompositionLocalOf { LightGs }
 
+/** The score tile's fill: the one loud colour in the app. */
+val ScoreGold = Color(0xFFF4B400)
+val Ink = Color(0xFF0F1B2D)
+
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF9A6B00),
+    primary = Ink,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFBEFCB),
-    onPrimaryContainer = Color(0xFF3A2800),
-    secondary = Color(0xFF5D5F66),
-    secondaryContainer = Color(0xFFEFEDE6),
-    onSecondaryContainer = Color(0xFF1B1C1F),
-    tertiary = Color(0xFF2257B5),
-    background = Color(0xFFF7F6F2),
-    onBackground = Color(0xFF1B1C1F),
-    surface = Color(0xFFF7F6F2),
-    onSurface = Color(0xFF1B1C1F),
-    surfaceVariant = Color(0xFFEFEDE6),
-    onSurfaceVariant = Color(0xFF5D5F66),
+    primaryContainer = Color(0xFFDDE5F1),
+    onPrimaryContainer = Ink,
+    secondary = Color(0xFF5F6B7D),
+    secondaryContainer = Color(0xFFE6EBF2),
+    onSecondaryContainer = Ink,
+    tertiary = Color(0xFF2F63D8),
+    background = Color(0xFFEEF1F5),
+    onBackground = Ink,
+    surface = Color(0xFFEEF1F5),
+    onSurface = Ink,
+    surfaceVariant = Color(0xFFE6EBF2),
+    onSurfaceVariant = Color(0xFF5F6B7D),
     surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFF1EFE9),
-    outline = Color(0xFFD9D5CB),
-    outlineVariant = Color(0xFFE7E4DC),
+    surfaceContainerLow = Color(0xFFF6F8FB),
+    surfaceContainerHigh = Color(0xFFF6F8FB),
+    surfaceContainerHighest = Color(0xFFE6EBF2),
+    outline = Color(0xFFC7CFDA),
+    outlineVariant = Color(0xFFDCE2EA),
 )
 
 private val DarkScheme = darkColorScheme(
-    primary = Color(0xFFF2B632),
-    onPrimary = Color(0xFF241A00),
-    primaryContainer = Color(0xFF3A2D0A),
-    onPrimaryContainer = Color(0xFFFBE3A3),
-    secondary = Color(0xFFA2A6AF),
-    secondaryContainer = Color(0xFF20242C),
-    onSecondaryContainer = Color(0xFFECEDEF),
-    tertiary = Color(0xFF8AB4FF),
-    background = Color(0xFF0F1115),
-    onBackground = Color(0xFFECEDEF),
-    surface = Color(0xFF0F1115),
-    onSurface = Color(0xFFECEDEF),
-    surfaceVariant = Color(0xFF20242C),
-    onSurfaceVariant = Color(0xFFA2A6AF),
-    surfaceContainer = Color(0xFF171A20),
-    surfaceContainerHigh = Color(0xFF1E2229),
-    outline = Color(0xFF3A3F49),
-    outlineVariant = Color(0xFF272B33),
+    primary = Color(0xFFE8EDF4),
+    onPrimary = Color(0xFF0B1119),
+    primaryContainer = Color(0xFF23324A),
+    onPrimaryContainer = Color(0xFFE8EDF4),
+    secondary = Color(0xFF8D98A9),
+    secondaryContainer = Color(0xFF1C2532),
+    onSecondaryContainer = Color(0xFFE8EDF4),
+    tertiary = Color(0xFF82A9FF),
+    background = Color(0xFF0B1119),
+    onBackground = Color(0xFFE8EDF4),
+    surface = Color(0xFF0B1119),
+    onSurface = Color(0xFFE8EDF4),
+    surfaceVariant = Color(0xFF1C2532),
+    onSurfaceVariant = Color(0xFF8D98A9),
+    surfaceContainer = Color(0xFF141B25),
+    surfaceContainerLow = Color(0xFF111821),
+    surfaceContainerHigh = Color(0xFF19212D),
+    surfaceContainerHighest = Color(0xFF1F2936),
+    outline = Color(0xFF34404F),
+    outlineVariant = Color(0xFF243041),
 )
 
-private val base = Typography()
+/** IBM Plex Sans: engineered, compact, and its digits are equal width. */
+val Plex = FontFamily(
+    Font(R.font.plex_regular, FontWeight.Normal),
+    Font(R.font.plex_medium, FontWeight.Medium),
+    Font(R.font.plex_semibold, FontWeight.SemiBold),
+    Font(R.font.plex_bold, FontWeight.Bold),
+)
 
-/** Slightly larger than Material defaults for legibility on cards. */
+private fun t(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) = TextStyle(
+    fontFamily = Plex, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp,
+)
+
 private val AppTypography = Typography(
-    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 26.sp),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 22.sp),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
-    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
-    bodyLarge = base.bodyLarge.copy(fontSize = 16.sp, lineHeight = 23.sp),
-    bodyMedium = base.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
-    bodySmall = base.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
-    labelMedium = base.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-    labelSmall = base.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp, letterSpacing = 0.4.sp),
+    displaySmall = t(32, 38, FontWeight.SemiBold, -0.6),
+    headlineMedium = t(28, 34, FontWeight.SemiBold, -0.5),
+    headlineSmall = t(24, 30, FontWeight.SemiBold, -0.4),
+    titleLarge = t(20, 26, FontWeight.SemiBold, -0.2),
+    titleMedium = t(16, 22, FontWeight.SemiBold, -0.1),
+    titleSmall = t(14, 20, FontWeight.SemiBold),
+    bodyLarge = t(15, 22, FontWeight.Normal),
+    bodyMedium = t(14, 20, FontWeight.Normal),
+    bodySmall = t(12, 17, FontWeight.Normal),
+    labelLarge = t(14, 18, FontWeight.Medium),
+    labelMedium = t(12, 16, FontWeight.Medium),
+    labelSmall = t(11, 14, FontWeight.Medium, 0.1),
 )
 
-/** Tabular figures so prices line up in columns. */
+/** Plex digits are already equal width; kept so number styles read as such. */
 val Numbers = TextStyle(fontFeatureSettings = "tnum")
 
 @Composable

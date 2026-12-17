@@ -82,34 +82,41 @@ fun GoldenScreen(
             top = contentPadding.calculateTopPadding() + 8.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { ScreenHeader("Golden cross", "50-day vs 200-day moving average, all NSE stocks") }
+        item { ScreenHeader("Golden cross", "50-day average crossing the 200-day, across all NSE stocks") }
 
         item {
             if (job != null) JobCard(job, "golden", onCancel)
             else GsCard {
-                Column(Modifier.padding(16.dp)) {
-                    if (scan == null) {
-                        Text("Catch the crosses", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
+                if (scan == null) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("Find the crosses", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            "Scans every NSE stock's daily chart for 50/200-day crossovers. Takes 2–4 minutes. With alerts on, it also runs by itself after 4 PM on trading days.",
-                            style = MaterialTheme.typography.bodyMedium, color = LocalGs.current.muted,
-                        )
-                    } else {
-                        Text(
-                            "${results.size} stocks analysed · ${golden.size} golden · ${death.size} death",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            "Scanned ${Ist.dateStr(scan.atMs)} ${Ist.hhmm(scan.atMs)} · ${agoLabel(scan.atMs, now)}",
+                            "Checks every NSE stock's daily chart for 50/200-day crossovers in 2–4 minutes. It also runs by itself after 4 PM on trading days.",
                             style = MaterialTheme.typography.bodySmall, color = LocalGs.current.muted,
                         )
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = onScan, modifier = Modifier.fillMaxWidth().height(40.dp)) {
+                            Text("Scan all NSE stocks", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (scan == null) "Scan all NSE stocks" else "Re-scan")
+                } else {
+                    Row(Modifier.padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${golden.size} golden, ${death.size} death of ${results.size}",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                "Scanned ${Ist.dayMonth(scan.atMs)} ${Ist.hhmm(scan.atMs)}, ${agoLabel(scan.atMs, now)}",
+                                style = MaterialTheme.typography.bodySmall, color = LocalGs.current.muted,
+                            )
+                        }
+                        Button(onClick = onScan, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.height(36.dp)) {
+                            Text("Re-scan", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
@@ -136,10 +143,11 @@ fun GoldenScreen(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search ticker or company") },
+                    placeholder = { Text("Search ticker or company", style = MaterialTheme.typography.bodyMedium) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium,
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedContainerColor = LocalGs.current.card,
                         focusedContainerColor = LocalGs.current.card,
@@ -169,46 +177,29 @@ fun CrossCard(r: GoldenResult, onClick: () -> Unit) {
     val tone = if (r.isGolden) gs.gold else gs.down
     val toneBg = if (r.isGolden) gs.goldContainer else gs.downContainer
     GsCard(onClick = onClick) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(toneBg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(if (r.isGolden) "✦" else "✕", color = tone, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(r.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                        if (r.isFresh) {
-                            Spacer(Modifier.width(6.dp))
-                            Pill(if (r.daysSince == 0) "TODAY" else "${r.daysSince}d ago", tone, toneBg)
-                        }
-                    }
-                    Text(r.name, style = MaterialTheme.typography.bodySmall, color = gs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(Fmt.price(r.ltp), style = MaterialTheme.typography.titleSmall.merge(Numbers))
-                    val p = r.pctSince
-                    if (p != null) {
-                        Text(
-                            Fmt.pct(p, 1) + " since",
-                            style = MaterialTheme.typography.labelMedium.merge(Numbers),
-                            color = if (p >= 0) gs.up else gs.down,
-                        )
-                    }
-                }
+        Row(Modifier.padding(start = 12.dp, end = 14.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(toneBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (r.isGolden) "✦" else "✕", color = tone, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MetricChip("50D", Fmt.priceShort(r.sma50))
-                MetricChip("200D", Fmt.priceShort(r.sma200))
-                MetricChip(
-                    "Crossed",
-                    when (val d = r.daysSince) { null -> "—"; 0 -> "today"; else -> "${d}d ago" },
-                )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when (val d = r.daysSince) { null -> ""; 0 -> "crossed today"; 1 -> "1 day ago"; else -> "$d days ago" },
+                        style = MaterialTheme.typography.labelSmall, color = if (r.isFresh) tone else gs.muted, maxLines = 1,
+                    )
+                }
+                Text(r.name, style = MaterialTheme.typography.bodySmall, color = gs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(Fmt.price(r.ltp), style = MaterialTheme.typography.titleSmall.merge(Numbers))
+                r.pctSince?.let { ChangeText(it, MaterialTheme.typography.labelMedium, digits = 1) }
             }
         }
     }

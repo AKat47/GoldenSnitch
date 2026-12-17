@@ -24,6 +24,10 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
@@ -50,6 +54,7 @@ import com.akat47.goldensnitch.ui.DetailSheet
 import com.akat47.goldensnitch.ui.GoldenScreen
 import com.akat47.goldensnitch.ui.GoldenSnitchTheme
 import com.akat47.goldensnitch.ui.IntradayScreen
+import com.akat47.goldensnitch.ui.LocalGs
 import com.akat47.goldensnitch.ui.PaperScreen
 import com.akat47.goldensnitch.ui.SettingsScreen
 
@@ -268,15 +273,20 @@ fun AppScaffold(
     Scaffold(
         snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            Column {
+            HorizontalDivider(color = LocalGs.current.cardBorder)
+            NavigationBar(containerColor = LocalGs.current.card, tonalElevation = 0.dp) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { onTab(t) },
-                        label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
+                        label = { Text(t.label, style = MaterialTheme.typography.labelSmall) },
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unselectedIconColor = LocalGs.current.muted,
+                            unselectedTextColor = LocalGs.current.muted,
                         ),
                         icon = {
                             when (t) {
@@ -291,6 +301,7 @@ fun AppScaffold(
                         },
                     )
                 }
+            }
             }
         },
         content = content,

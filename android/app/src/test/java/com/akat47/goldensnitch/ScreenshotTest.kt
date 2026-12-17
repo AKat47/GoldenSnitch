@@ -1,7 +1,9 @@
 package com.akat47.goldensnitch
 
 import android.app.Application
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -128,8 +130,19 @@ class ScreenshotTest {
 
     @Test
     fun detail() = shot("6-detail") {
-        Box(Modifier.fillMaxSize()) {
-            DetailContent(Detail.Signal(Samples.signals[0], asOfMs = now - 3 * 60_000L), Samples.history(), loading = false)
+        Box(Modifier.fillMaxSize().background(com.akat47.goldensnitch.ui.LocalGs.current.card)) {
+            DetailContent(Detail.Signal(Samples.signals[0], asOfMs = now - 3 * 60_000L), Samples.history(Samples.signals[0]), loading = false)
+        }
+    }
+
+    /** The lower half of the sheet: trade plan ladder and the score breakdown. */
+    @Test
+    fun detailLower() = shot("06b-detail-lower") {
+        Box(Modifier.fillMaxSize().background(com.akat47.goldensnitch.ui.LocalGs.current.card)) {
+            DetailContent(
+                Detail.Signal(Samples.signals[3], asOfMs = now - 3 * 60_000L), Samples.history(Samples.signals[3]), loading = false,
+                modifier = Modifier.verticalScroll(androidx.compose.foundation.ScrollState(100_000)),
+            )
         }
     }
 
@@ -148,8 +161,8 @@ class ScreenshotTest {
     @Test
     fun detailExpired() = shot("15-detail-expired") {
         val s = Samples.signals.first { !it.isTrigger }
-        Box(Modifier.fillMaxSize()) {
-            DetailContent(Detail.Signal(s, PlanStatus.EXPIRED, now - 3 * 60_000L), Samples.history(), loading = false)
+        Box(Modifier.fillMaxSize().background(com.akat47.goldensnitch.ui.LocalGs.current.card)) {
+            DetailContent(Detail.Signal(s, PlanStatus.EXPIRED, now - 3 * 60_000L), Samples.history(s), loading = false)
         }
     }
 
@@ -325,11 +338,16 @@ private object Samples {
             "TATAPOWER · crossed today · +0.8%\nIRCTC · crossed 2 days ago · +3.1%\nDLF · crossed 4 days ago · −1.2%"),
     )
 
-    fun history(): PriceHistory {
+    /** A morning's 5-minute closes that trend into the signal's price. */
+    fun history(s: IntradaySignal = signals[0]): PriceHistory {
         val n = 30
-        val closes = List(n) { 768.0 + it * 0.55 + 4 * sin(it / 3.0) }
-        val vwap = List<Double?>(n) { 770.0 + it * 0.33 }
-        val ema = List<Double?>(n) { i -> if (i < 8) null else closes[i] - 1.6 }
+        val dir = if (s.isBull) 1 else -1
+        val start = s.ltp * (1 - dir * 0.011)
+        val closes = List(n) { i ->
+            if (i == n - 1) s.ltp else start + (s.ltp - start) * i / (n - 1) + s.ltp * 0.0022 * sin(i / 2.6)
+        }
+        val vwap = List<Double?>(n) { i -> start + (s.ltp - start) * i / (n - 1) * 0.62 }
+        val ema = List<Double?>(n) { i -> if (i < 8) null else closes[i] - dir * s.ltp * 0.0012 }
         return PriceHistory(closes, "09:15", "11:40", mapOf("VWAP" to vwap, "EMA 9" to ema))
     }
 }

@@ -143,6 +143,8 @@ class EngineParityTest {
             near("$p orbHigh", num(e, "orbHigh"), got.orbHigh)
             near("$p orbLow", num(e, "orbLow"), got.orbLow)
             near("$p volume", e.getDouble("volume"), got.volume)
+            // The detail sheet's "why it scored" breakdown must add up to the score.
+            assertEquals("$p factors", got.score, com.akat47.goldensnitch.ui.scoreFactors(got).sumOf { it.points })
             signals++
         }
         assertTrue("signals $signals", signals > 30)

@@ -43,9 +43,9 @@ fun AlertsScreen(
             top = contentPadding.calculateTopPadding() + 8.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { ScreenHeader("Alerts", "Everything the snitch has told you") }
+        item { ScreenHeader("Alerts", "Every notification the app has sent you") }
 
         if (!notificationsAllowed) {
             item {
@@ -97,25 +97,26 @@ fun AlertsScreen(
 @Composable
 private fun AlertCard(a: AlertItem, now: Long, onClick: () -> Unit) {
     val gs = LocalGs.current
-    val (tag, color, bg) = when (a.kind) {
-        "golden" -> Triple("Golden cross", gs.gold, gs.goldContainer)
-        "intraday" -> Triple("Intraday", gs.info, gs.infoContainer)
-        else -> Triple("Info", gs.muted, MaterialTheme.colorScheme.surfaceVariant)
+    val (tag, color) = when (a.kind) {
+        "golden" -> "Golden cross" to gs.gold
+        "intraday" -> "Intraday" to gs.info
+        else -> "Info" to gs.muted
     }
     GsCard(onClick = onClick) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill(tag, color, bg)
-                Spacer(Modifier.width(8.dp))
+                StatusDot(color)
+                Spacer(Modifier.width(6.dp))
+                Text(tag, style = MaterialTheme.typography.labelMedium, color = color)
+                Spacer(Modifier.weight(1f))
                 Text(
-                    "${Ist.hhmm(a.atMs)} · ${agoLabel(a.atMs, now)}",
+                    "${Ist.dayMonth(a.atMs)} ${Ist.hhmm(a.atMs)}",
                     style = MaterialTheme.typography.labelMedium, color = gs.muted,
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(a.title, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(2.dp))
-            Text(a.body, style = MaterialTheme.typography.bodyMedium.merge(Numbers), color = gs.muted)
+            Text(a.body, style = MaterialTheme.typography.bodySmall.merge(Numbers), color = gs.muted)
         }
     }
 }

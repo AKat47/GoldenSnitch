@@ -1,5 +1,9 @@
 package com.akat47.goldensnitch.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,7 +63,7 @@ fun PaperScreen(
             top = contentPadding.calculateTopPadding() + 8.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
             ScreenHeader(
@@ -71,7 +75,7 @@ fun PaperScreen(
         if (!enabled) {
             item {
                 GsCard(accent = gs.gold) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(14.dp)) {
                         Text("Paper trading is off", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -166,8 +170,8 @@ private fun SummaryCard(todays: List<PaperTrade>, all: List<PaperTrade>) {
     val wins = closedAll.count { it.netPnl > 0 }
     val avgR = closedAll.mapNotNull { it.rMultiple }.takeIf { it.isNotEmpty() }?.average()
     GsCard {
-        Column(Modifier.padding(16.dp)) {
-            Text("Today", style = MaterialTheme.typography.labelSmall, color = gs.muted)
+        Column(Modifier.padding(14.dp)) {
+            Text("Today", style = MaterialTheme.typography.labelMedium, color = gs.muted)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     if (tradedToday.isEmpty()) "₹0" else PaperTrader.rupees(net),
@@ -205,35 +209,36 @@ private fun SummaryCard(todays: List<PaperTrade>, all: List<PaperTrade>) {
 private fun TradeCard(t: PaperTrade) {
     val gs = LocalGs.current
     val dir = if (t.bull) gs.up else gs.down
+    val expired = t.state == PaperState.EXPIRED
     GsCard {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(8.dp))
                 Pill("${t.side} ${t.qty}", dir, if (t.bull) gs.upContainer else gs.downContainer)
                 Spacer(Modifier.weight(1f))
                 if (t.filled) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            PaperTrader.rupees(t.netPnl),
-                            style = MaterialTheme.typography.titleMedium.merge(Numbers),
-                            color = pnlColor(t.netPnl),
-                        )
-                        t.rMultiple?.let {
-                            Text("${Fmt.num(it, 1)}R", style = MaterialTheme.typography.labelSmall, color = gs.muted)
-                        }
+                    Text(
+                        PaperTrader.rupees(t.netPnl),
+                        style = MaterialTheme.typography.titleMedium.merge(Numbers),
+                        color = pnlColor(t.netPnl),
+                    )
+                    t.rMultiple?.let {
+                        Spacer(Modifier.width(6.dp))
+                        Text("${Fmt.num(it, 1)}R", style = MaterialTheme.typography.labelSmall, color = gs.muted)
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(statusLine(t), style = MaterialTheme.typography.bodySmall, color = gs.muted)
-            Spacer(Modifier.height(10.dp))
-            Row {
-                val expired = t.state == PaperState.EXPIRED
-                LevelCell(if (t.filled) "Filled" else "Entry", Fmt.price(t.fillPrice ?: t.entry), if (expired) gs.muted else MaterialTheme.colorScheme.onSurface)
-                LevelCell("Stop", Fmt.price(t.sl), if (expired) gs.muted else gs.down)
-                LevelCell("T1", Fmt.price(t.t1), if (expired) gs.muted else gs.up)
-                LevelCell("T2", Fmt.price(t.t2), if (expired) gs.muted else gs.up)
+            Text(statusLine(t), style = MaterialTheme.typography.bodySmall, color = gs.muted, modifier = Modifier.padding(top = 2.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                InlineLevel(if (t.filled) "Fill" else "Entry", t.fillPrice ?: t.entry, if (expired) gs.muted else MaterialTheme.colorScheme.onSurface)
+                InlineLevel("Stop", t.sl, if (expired) gs.muted else gs.down)
+                InlineLevel("T2", t.t2, if (expired) gs.muted else gs.up)
             }
         }
     }
