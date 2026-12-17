@@ -225,7 +225,7 @@ private fun LiveCard(live: LiveStatus, onScan: () -> Unit) {
     GsCard {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill((if (live.isYahoo) "Auto-scan · " else "Angel One · ") + live.state.label, color, container)
+                Pill(if (live.isYahoo) "Auto-scan · " + (if (live.state == LiveState.LIVE) "On" else live.state.label) else "Angel One · ${live.state.label}", color, container)
                 Spacer(Modifier.weight(1f))
                 if (live.lastTickMs > 0 && !live.isYahoo) {
                     Text("price ${Ist.hhmm(live.lastTickMs)}", style = MaterialTheme.typography.labelMedium, color = gs.muted)

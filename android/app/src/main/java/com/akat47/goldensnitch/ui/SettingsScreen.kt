@@ -209,7 +209,7 @@ private fun ScannerStatus(live: LiveStatus) {
     val gs = LocalGs.current
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
         val source = if (live.state == LiveState.OFF) "" else if (live.isYahoo) " · Yahoo" else " · Angel One"
-        Text("Status: ${live.state.label}$source", style = MaterialTheme.typography.titleSmall)
+        Text("Status: ${if (live.isYahoo && live.state == LiveState.LIVE) "On" else live.state.label}$source", style = MaterialTheme.typography.titleSmall)
         val detail = buildList {
             if (live.state == LiveState.OFF) add("Starts at 09:00 on the next trading day, or when you open the app in market hours")
             else if (live.message.isNotBlank()) add(live.message)
