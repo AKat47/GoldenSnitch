@@ -19,6 +19,8 @@ import com.akat47.goldensnitch.live.LiveService
 import com.akat47.goldensnitch.live.LiveStatus
 import com.akat47.goldensnitch.notify.AlertEngine
 import com.akat47.goldensnitch.paper.PaperTrader
+import com.akat47.goldensnitch.paper.Quote
+import com.akat47.goldensnitch.paper.Quotes
 import com.akat47.goldensnitch.work.ScanJobs
 import com.akat47.goldensnitch.work.ScanWorker
 import kotlinx.coroutines.CancellationException
@@ -119,6 +121,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearPaper() = PaperTrader.clear(getApplication())
+
+    suspend fun quote(ticker: String): Quote? = Quotes.latest(ticker)
 
     fun consumeMessage() { _message.value = null }
 

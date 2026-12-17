@@ -3,6 +3,8 @@ package com.akat47.goldensnitch
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,8 @@ import com.akat47.goldensnitch.ui.GoldenScreen
 import com.akat47.goldensnitch.ui.GoldenSnitchTheme
 import com.akat47.goldensnitch.ui.IntradayScreen
 import com.akat47.goldensnitch.ui.PaperScreen
+import com.akat47.goldensnitch.paper.Quote
+import com.akat47.goldensnitch.ui.PaperDetailContent
 import com.akat47.goldensnitch.ui.SettingsScreen
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -222,6 +226,36 @@ class ScreenshotTest {
                 trades = Samples.paper(now), now = now, enabled = true, risk = 1000,
                 onRefresh = {}, onClear = {}, onOpenSettings = {}, contentPadding = p,
             )
+        }
+    }
+
+    @Test
+    fun paperDetailOpen() = shot("17-paper-detail-open") {
+        val t = Samples.paper(now).first { it.ticker == "TMPV" }
+        Box(Modifier.fillMaxSize().background(com.akat47.goldensnitch.ui.LocalGs.current.card)) {
+            PaperDetailContent(
+                t, Quote(792.60, now - 20_000L, live = false), Samples.history(Samples.signals[0]), loading = false, nowMs = now,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+    }
+
+    @Test
+    fun paperDetailOpenLower() = shot("17b-paper-detail-lower") {
+        val t = Samples.paper(now).first { it.ticker == "TMPV" }
+        Box(Modifier.fillMaxSize().background(com.akat47.goldensnitch.ui.LocalGs.current.card)) {
+            PaperDetailContent(
+                t, Quote(792.60, now - 20_000L, live = false), Samples.history(Samples.signals[0]), loading = false, nowMs = now,
+                modifier = Modifier.verticalScroll(androidx.compose.foundation.ScrollState(100_000)),
+            )
+        }
+    }
+
+    @Test
+    fun paperDetailWaiting() = shot("18-paper-detail-waiting") {
+        val t = Samples.paper(now).first { it.ticker == "BEL" }
+        Box(Modifier.fillMaxSize().background(com.akat47.goldensnitch.ui.LocalGs.current.card)) {
+            PaperDetailContent(t, Quote(297.20, now - 15_000L, live = true), null, loading = false, nowMs = now, modifier = Modifier.padding(top = 16.dp))
         }
     }
 

@@ -55,6 +55,7 @@ import com.akat47.goldensnitch.ui.GoldenScreen
 import com.akat47.goldensnitch.ui.GoldenSnitchTheme
 import com.akat47.goldensnitch.ui.IntradayScreen
 import com.akat47.goldensnitch.ui.LocalGs
+import com.akat47.goldensnitch.ui.PaperDetailSheet
 import com.akat47.goldensnitch.ui.PaperScreen
 import com.akat47.goldensnitch.ui.SettingsScreen
 
@@ -128,6 +129,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
 
     var tab by rememberSaveable { mutableStateOf(Tab.INTRADAY) }
     var detail by remember { mutableStateOf<Detail?>(null) }
+    var paperOpen by remember { mutableStateOf<String?>(null) }   // id of the paper trade shown
     /** A signal with its scan time and whether its plan still stands. */
     fun signalDetail(s: IntradaySignal): Detail.Signal {
         val scan = intraday
@@ -164,7 +166,9 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
         val r = request ?: return@LaunchedEffect
         tab = r.first
         val ticker = r.second
-        if (ticker != null) {
+        if (ticker != null && r.first == Tab.PAPER) {
+            paper.firstOrNull { it.ticker == ticker }?.let { paperOpen = it.id }
+        } else if (ticker != null) {
             intraday?.signals?.firstOrNull { it.ticker == ticker }?.let { detail = signalDetail(it) }
                 ?: golden?.results?.firstOrNull { it.ticker == ticker }?.let { detail = Detail.Cross(it) }
         }
@@ -232,6 +236,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onClear = vm::clearPaper,
                     onOpenSettings = { tab = Tab.SETTINGS },
                     contentPadding = padding,
+                    onOpen = { paperOpen = it.id },
                 )
                 Tab.SETTINGS -> SettingsScreen(
                     settings = settings,
@@ -250,6 +255,18 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onClearAngel = vm::clearAngel,
                 )
             }
+        }
+    }
+
+    paperOpen?.let { id ->
+        // Looked up on every update, so a fill or exit shows while the sheet is open.
+        paper.firstOrNull { it.id == id }?.let { t ->
+            PaperDetailSheet(
+                trade = t,
+                loadQuote = { vm.quote(it) },
+                loadHistory = { vm.history(it, true) },
+                onDismiss = { paperOpen = null },
+            )
         }
     }
 

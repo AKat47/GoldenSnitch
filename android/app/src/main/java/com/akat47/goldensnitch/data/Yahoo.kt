@@ -31,6 +31,10 @@ object Yahoo {
     /** 5-minute candles for today only (used to top up a cached two-day series). */
     suspend fun fiveMinToday(symbol: String): Chart? = chart("$symbol.NS", "interval=5m&range=1d")
 
+    /** Latest 1-minute close and its time: the nearest thing to a live price Yahoo offers. */
+    suspend fun lastPrice(symbol: String): Pair<Double, Long>? =
+        chart("$symbol.NS", "interval=1m&range=1d")?.bars?.lastOrNull()?.let { it.close to it.t * 1000 }
+
     /** Five sessions of 5-minute candles: enough to settle a paper trade from an earlier day. */
     suspend fun fiveMinWeek(symbol: String): Chart? = chart("$symbol.NS", "interval=5m&range=5d")
 

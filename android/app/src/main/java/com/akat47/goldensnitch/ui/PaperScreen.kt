@@ -46,6 +46,7 @@ fun PaperScreen(
     onClear: () -> Unit,
     onOpenSettings: () -> Unit,
     contentPadding: PaddingValues,
+    onOpen: (PaperTrade) -> Unit = {},
 ) {
     val gs = LocalGs.current
     val today = Ist.dateStr(now)
@@ -105,15 +106,15 @@ fun PaperScreen(
                     TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Refresh") }
                 }
             }
-            items(open, key = { it.id }) { TradeCard(it) }
+            items(open, key = { it.id }) { TradeCard(it) { onOpen(it) } }
         }
         if (pending.isNotEmpty()) {
             item { SectionTitle("Waiting for entry · ${pending.size}") }
-            items(pending, key = { it.id }) { TradeCard(it) }
+            items(pending, key = { it.id }) { TradeCard(it) { onOpen(it) } }
         }
         if (doneToday.isNotEmpty()) {
             item { SectionTitle("Finished today · ${doneToday.size}") }
-            items(doneToday, key = { it.id }) { TradeCard(it) }
+            items(doneToday, key = { it.id }) { TradeCard(it) { onOpen(it) } }
         }
         earlier.forEach { (date, list) ->
             val traded = list.filter { it.filled }
@@ -129,7 +130,7 @@ fun PaperScreen(
                     )
                 }
             }
-            items(list, key = { it.id }) { TradeCard(it) }
+            items(list, key = { it.id }) { TradeCard(it) { onOpen(it) } }
         }
         if (trades.isNotEmpty()) {
             item {
@@ -206,11 +207,11 @@ private fun SummaryCard(todays: List<PaperTrade>, all: List<PaperTrade>) {
 }
 
 @Composable
-private fun TradeCard(t: PaperTrade) {
+private fun TradeCard(t: PaperTrade, onClick: () -> Unit) {
     val gs = LocalGs.current
     val dir = if (t.bull) gs.up else gs.down
     val expired = t.state == PaperState.EXPIRED
-    GsCard {
+    GsCard(onClick = onClick) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t.ticker, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

@@ -233,7 +233,7 @@ private fun SignalStats(s: IntradaySignal, status: PlanStatus) {
         )
     }
     Spacer(Modifier.height(6.dp))
-    PlanLadder(s, dim = expired)
+    PlanLadder(s.sl, s.entry, s.t1, s.t2, s.ltp, dim = expired)
     Spacer(Modifier.height(4.dp))
     val risk = kotlin.math.abs(s.entry - s.sl)
     val reward = kotlin.math.abs(s.t1 - s.entry)
@@ -304,7 +304,7 @@ private class LadderMark(val name: String, val v: Double, val color: Color)
  * Red is the risk side, green the reward side.
  */
 @Composable
-private fun PlanLadder(s: IntradaySignal, dim: Boolean) {
+fun PlanLadder(sl: Double, entry: Double, t1: Double, t2: Double, now: Double?, dim: Boolean = false, entryLabel: String = "Entry") {
     val gs = LocalGs.current
     val measurer = rememberTextMeasurer()
     val ink = MaterialTheme.colorScheme.onSurface
@@ -317,7 +317,7 @@ private fun PlanLadder(s: IntradaySignal, dim: Boolean) {
     val valueStyle = TextStyle(fontFamily = Plex, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink)
     val nowStyle = TextStyle(fontFamily = Plex, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ink)
     Canvas(Modifier.fillMaxWidth().height(86.dp)) {
-        val values = listOf(s.sl, s.entry, s.t1, s.t2, s.ltp)
+        val values = listOfNotNull(sl, entry, t1, t2, now)
         val lo = values.min()
         val hi = values.max()
         val span = (hi - lo).takeIf { it > 0 } ?: 1.0
@@ -329,12 +329,12 @@ private fun PlanLadder(s: IntradaySignal, dim: Boolean) {
 
         drawRoundRect(track, topLeft = Offset(padX, ty - th / 2), size = Size(w, th), cornerRadius = CornerRadius(th / 2))
         // risk and reward segments
-        val e = x(s.entry)
-        drawRect(down.copy(alpha = 0.55f), topLeft = Offset(min(e, x(s.sl)), ty - th / 2), size = Size(kotlin.math.abs(e - x(s.sl)), th))
-        drawRect(up.copy(alpha = 0.55f), topLeft = Offset(min(e, x(s.t2)), ty - th / 2), size = Size(kotlin.math.abs(x(s.t2) - e), th))
+        val e = x(entry)
+        drawRect(down.copy(alpha = 0.55f), topLeft = Offset(min(e, x(sl)), ty - th / 2), size = Size(kotlin.math.abs(e - x(sl)), th))
+        drawRect(up.copy(alpha = 0.55f), topLeft = Offset(min(e, x(t2)), ty - th / 2), size = Size(kotlin.math.abs(x(t2) - e), th))
 
         // markers + labels below (nudged apart)
-        val marks = listOf(LadderMark("Stop", s.sl, down), LadderMark("Entry", s.entry, ink), LadderMark("T1", s.t1, up), LadderMark("T2", s.t2, up)).sortedBy { it.v }
+        val marks = listOf(LadderMark("Stop", sl, down), LadderMark(entryLabel, entry, ink), LadderMark("T1", t1, up), LadderMark("T2", t2, up)).sortedBy { it.v }
         val layouts = marks.map { measurer.measure(Fmt.num(it.v), valueStyle) to measurer.measure(it.name, nameStyle) }
         val half = layouts.map { (v, n) -> max(v.size.width, n.size.width) / 2f }
         val cx = FloatArray(marks.size) { x(marks[it].v) }
@@ -368,17 +368,19 @@ private fun PlanLadder(s: IntradaySignal, dim: Boolean) {
         }
 
         // where the price is now: a pointer above the line
-        val nx = x(s.ltp)
-        val tri = Path().apply {
-            moveTo(nx, ty - 8.dp.toPx())
-            lineTo(nx - 5.dp.toPx(), ty - 15.dp.toPx())
-            lineTo(nx + 5.dp.toPx(), ty - 15.dp.toPx())
-            close()
+        if (now != null) {
+            val nx = x(now)
+            val tri = Path().apply {
+                moveTo(nx, ty - 8.dp.toPx())
+                lineTo(nx - 5.dp.toPx(), ty - 15.dp.toPx())
+                lineTo(nx + 5.dp.toPx(), ty - 15.dp.toPx())
+                close()
+            }
+            drawPath(tri, ink)
+            val label = measurer.measure("Now ${Fmt.num(now)}", nowStyle)
+            val nowX = (nx - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
+            drawText(label, topLeft = Offset(nowX, ty - 17.dp.toPx() - label.size.height))
         }
-        drawPath(tri, ink)
-        val now = measurer.measure("Now ${Fmt.num(s.ltp)}", nowStyle)
-        val nowX = (nx - now.size.width / 2f).coerceIn(0f, size.width - now.size.width)
-        drawText(now, topLeft = Offset(nowX, ty - 17.dp.toPx() - now.size.height))
     }
 }
 

@@ -83,6 +83,14 @@ object LiveHub {
 
     internal fun drainRequests() { while (requests.tryReceive().isSuccess) Unit }
 
+    private val prices = java.util.concurrent.ConcurrentHashMap<String, Pair<Double, Long>>()
+
+    internal fun putPrice(ticker: String, price: Double, atMs: Long) { prices[ticker] = price to atMs }
+
+    /** Latest Angel One tick for [ticker] (price, time), if one arrived in the last [maxAgeMs]. */
+    fun livePrice(ticker: String, maxAgeMs: Long = 120_000L): Pair<Double, Long>? =
+        prices[ticker]?.takeIf { System.currentTimeMillis() - it.second <= maxAgeMs }
+
     /** Waits up to [timeoutMs]; true if a scan was requested meanwhile. */
     internal suspend fun awaitRequest(timeoutMs: Long): Boolean =
         timeoutMs > 0 && withTimeoutOrNull(timeoutMs) { requests.receive() } != null
@@ -472,6 +480,7 @@ class LiveEngine(private val context: Context) {
         t.open?.takeIf { it > 0 }?.let { officialOpen[t.token] = it }
         t.prevClose?.takeIf { it > 0 }?.let { officialPrevClose[t.token] = it }
         b.onTick(ts, t.ltp, t.dayVolume)
+        stocks[t.token]?.let { if (t.ltp > 0) LiveHub.putPrice(it.ticker, t.ltp, now) }
     }
 
     // ── Scan ──────────────────────────────────────────────
