@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
  * Runs about every 15 minutes (Android's minimum for periodic work):
  *  - 09:00–09:29 IST: pre-builds today's intraday universe
  *  - 09:30–14:45 IST: momentum scan + STRONG / TRIGGER alerts (Yahoo),
- *    skipped while the Angel One live scanner is running
+ *    skipped while the market-hours scanner (or a scan from the app) is running —
+ *    this is the backup for when that scanner couldn't start
  *  - after 16:00 IST: one golden-cross scan per day + fresh-cross alerts
  * Each run does at most one long job, so it stays inside WorkManager's
  * 10-minute limit. Weekends are skipped; on holidays scans find no candles.
@@ -43,7 +44,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         // The live scanner covers market hours on its own; a recent live scan means it's alive.
         val lastLive = store.intraday.value?.takeIf { it.isLive }?.atMs ?: 0L
-        val liveRunning = LiveHub.status.value.active || now - lastLive < 12 * 60_000L
+        val liveRunning = LiveHub.status.value.active || now - lastLive < 12 * 60_000L || ScanJobs.intradayBusy
 
         return try {
             if (wantsIntraday && !liveRunning && mins in (9 * 60) until Intraday.NO_TRADE_END && store.universeForToday(now) == null) {
@@ -62,7 +63,8 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     AlertEngine.onIntraday(ctx, scan)
                 }
             }
-            if (settings.alertGolden && mins >= 16 * 60 && store.lastGoldenAutoDate != today) {
+            val goldenFresh = !ScanJobs.goldenStale(store.golden.value?.atMs, now)
+            if (settings.alertGolden && mins >= ScanJobs.GOLDEN_AFTER_MINS && store.lastGoldenAutoDate != today && !goldenFresh && !ScanJobs.goldenBusy) {
                 val scan = repo.goldenScan()
                 if (scan.results.isNotEmpty()) {
                     store.lastGoldenAutoDate = today

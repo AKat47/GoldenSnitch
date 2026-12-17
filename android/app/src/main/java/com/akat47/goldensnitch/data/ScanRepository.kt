@@ -67,8 +67,9 @@ class ScanRepository(context: Context) {
         val now = System.currentTimeMillis()
         val mins = Ist.minsOf(now)
         if (Ist.isWeekday(now) && mins >= Intraday.MARKET_OPEN && mins < Intraday.NO_TRADE_END) {
-            // 09:15–09:30: opening volatility trap — no signals (same as the web app)
-            return@withLock IntradayScan(now, null, 0, 0, true, emptyList()).also { store.saveIntraday(it) }
+            // 09:15–09:30: opening volatility trap — no signals (same as the web app).
+            // Not saved, so the last real scan stays on screen.
+            return@withLock IntradayScan(now, null, 0, 0, true, emptyList())
         }
         // Finished candles only: Yahoo's last candle is usually still forming.
         val nifty = Yahoo.niftyToday()?.let { Intraday.niftyChange(Intraday.completedOnly(it.bars, now)) }

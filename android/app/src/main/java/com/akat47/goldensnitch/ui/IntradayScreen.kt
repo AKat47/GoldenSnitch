@@ -90,7 +90,7 @@ fun IntradayScreen(
         item { MarketStrip(market, shown?.niftyChange, shown, now, autoScan, live) }
 
         if (live.state != LiveState.OFF && (live.active || Ist.dateStr(maxOf(live.lastScanMs, live.lastTickMs)) == today || live.state == LiveState.ERROR)) {
-            item { LiveCard(live) }
+            item { LiveCard(live, onScan) }
         }
 
         if (job != null) {
@@ -110,7 +110,7 @@ fun IntradayScreen(
             if (job == null) item {
                 EmptyState(
                     "🎯", "No scan yet",
-                    "Build today's universe, then scan. During market hours the app re-scans every 5 minutes while open, and every ~15 minutes in the background.",
+                    "Tap Scan, or leave Auto-scan on: from 09:30 it scans every 5 minutes on its own, even with the app closed, and results stay here.",
                 )
             }
             return@LazyColumn
@@ -202,7 +202,7 @@ private fun MarketStrip(market: Market, nifty: Double?, scan: IntradayScan?, now
         if (scan != null) {
             Text(
                 agoLabel(scan.atMs, now) + when {
-                    live.active -> " · live"
+                    live.active -> if (live.isYahoo) " · auto" else " · live"
                     market == Market.OPEN && autoScan -> " · auto"
                     else -> ""
                 },
@@ -214,7 +214,7 @@ private fun MarketStrip(market: Market, nifty: Double?, scan: IntradayScan?, now
 }
 
 @Composable
-private fun LiveCard(live: LiveStatus) {
+private fun LiveCard(live: LiveStatus, onScan: () -> Unit) {
     val gs = LocalGs.current
     val (color, container) = when (live.state) {
         LiveState.LIVE -> gs.up to gs.upContainer
@@ -225,22 +225,29 @@ private fun LiveCard(live: LiveStatus) {
     GsCard {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill("Angel One · ${live.state.label}", color, container)
+                Pill((if (live.isYahoo) "Auto-scan · " else "Angel One · ") + live.state.label, color, container)
                 Spacer(Modifier.weight(1f))
-                if (live.lastTickMs > 0) {
+                if (live.lastTickMs > 0 && !live.isYahoo) {
                     Text("price ${Ist.hhmm(live.lastTickMs)}", style = MaterialTheme.typography.labelMedium, color = gs.muted)
                 }
             }
             Spacer(Modifier.height(8.dp))
             Text(
                 when (live.state) {
-                    LiveState.LIVE -> "Streaming ${live.stocks} stocks. The scan runs as each 5-minute candle closes" +
-                        (if (live.lastScanMs > 0) " — last at ${Ist.hhmm(live.lastScanMs)}, ${live.signals} signals." else ", from 09:35.")
+                    LiveState.LIVE -> (
+                        if (live.isYahoo) "Scanning ${live.stocks} stocks every 5 minutes, even with the app closed"
+                        else "Streaming ${live.stocks} stocks. The scan runs as each 5-minute candle closes"
+                        ) + (if (live.lastScanMs > 0) " — last at ${Ist.hhmm(live.lastScanMs)}, ${live.signals} signals." else ", from 09:35.") +
+                        (if (live.isYahoo && live.message.isNotBlank() && !live.message.endsWith("every 5 minutes")) "\n${live.message}" else "")
                     else -> live.message.ifBlank { live.state.label }
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (live.state == LiveState.ERROR) gs.down else MaterialTheme.colorScheme.onSurface,
             )
+            if (live.isYahoo && live.state == LiveState.LIVE) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = onScan) { Text("Scan now") }
+            }
         }
     }
 }
@@ -254,7 +261,7 @@ private fun UniverseCard(universe: UniverseCache?, onBuild: () -> Unit, onScan: 
                 Text("Today's universe", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Filters all NSE stocks to the tradeable ones: price above ₹100, 20-day turnover above ₹20 Cr, daily ATR 1.5–8%. Takes a couple of minutes, once a day.",
+                    "Filters all NSE stocks to the tradeable ones: price above ₹100, 20-day turnover above ₹20 Cr, daily ATR 1.5–8%. Takes a couple of minutes, once a day — Auto-scan builds it for you before the open.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = gs.muted,
                 )

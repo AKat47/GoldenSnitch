@@ -1,6 +1,7 @@
 package com.akat47.goldensnitch.data
 
 import android.content.Context
+import android.util.Log
 import com.akat47.goldensnitch.engine.CrossEvent
 import com.akat47.goldensnitch.engine.GoldenResult
 import com.akat47.goldensnitch.engine.Intraday
@@ -115,29 +116,29 @@ class Store private constructor(private val context: Context) {
         _universe.value?.takeIf { it.date == Ist.dateStr(nowMs) && it.stocks.isNotEmpty() }
 
     fun saveUniverse(u: UniverseCache) {
-        writeFile("universe.json", universeJson(u))
+        writeFile("universe.json") { universeJson(u) }
         _universe.value = u
     }
 
     fun saveIntraday(s: IntradayScan) {
-        writeFile("intraday.json", intradayJson(s))
+        writeFile("intraday.json") { intradayJson(s) }
         _intraday.value = s
     }
 
     fun saveGolden(s: GoldenScan) {
-        writeFile("golden.json", goldenJson(s))
+        writeFile("golden.json") { goldenJson(s) }
         _golden.value = s
     }
 
     fun addAlerts(items: List<AlertItem>) {
         if (items.isEmpty()) return
         val all = (items + _alerts.value).take(150)
-        writeFile("alerts.json", JSONArray().apply { all.forEach { put(alertJson(it)) } })
+        writeFile("alerts.json") { JSONArray().apply { all.forEach { put(alertJson(it)) } } }
         _alerts.value = all
     }
 
     fun clearAlerts() {
-        writeFile("alerts.json", JSONArray())
+        writeFile("alerts.json") { JSONArray() }
         _alerts.value = emptyList()
     }
 
@@ -174,12 +175,23 @@ class Store private constructor(private val context: Context) {
         if (f.exists()) parse(f.readText()) else null
     }.getOrNull()
 
+    /**
+     * Saves atomically (temp file + rename). A failure here never loses the
+     * in-memory result: the callers update their StateFlow either way.
+     */
     @Synchronized
-    private fun writeFile(name: String, json: Any) {
-        runCatching {
+    private fun writeFile(name: String, json: () -> Any) {
+        try {
+            val text = json().toString()
+            val target = File(context.filesDir, name)
             val tmp = File(context.filesDir, "$name.tmp")
-            tmp.writeText(json.toString())
-            tmp.renameTo(File(context.filesDir, name))
+            tmp.writeText(text)
+            if (!tmp.renameTo(target)) {
+                target.writeText(text)
+                tmp.delete()
+            }
+        } catch (e: Exception) {
+            Log.w("GoldenSnitch", "Couldn't save $name", e)
         }
     }
 
@@ -193,16 +205,19 @@ class Store private constructor(private val context: Context) {
         // ── JSON codecs ────────────────────────────────────
         private fun JSONObject.optNum(k: String): Double? = if (isNull(k) || !has(k)) null else optDouble(k)
         private fun JSONObject.optStr(k: String): String? = if (isNull(k) || !has(k)) null else optString(k)
-        private fun JSONObject.putNum(k: String, v: Double?) = put(k, v ?: JSONObject.NULL)
+        /** JSON has no NaN/Infinity: org.json throws on them, so they are stored as null. */
+        private fun JSONObject.putNum(k: String, v: Double?) = put(k, v?.takeIf { it.isFinite() } ?: JSONObject.NULL)
+        private fun JSONObject.putD(k: String, v: Double) = put(k, if (v.isFinite()) v else JSONObject.NULL)
+        private fun JSONObject.num(k: String): Double = if (isNull(k)) Double.NaN else getDouble(k)
 
         fun universeJson(u: UniverseCache) = JSONObject().apply {
             put("date", u.date); put("builtAtMs", u.builtAtMs); put("checked", u.checked)
             put("stocks", JSONArray().apply {
                 u.stocks.forEach {
                     put(JSONObject().apply {
-                        put("ticker", it.ticker); put("name", it.name); put("prevClose", it.prevClose)
-                        put("atrPct", it.atrPct); put("atrAbs", it.atrAbs)
-                        put("avgTurnoverCr", it.avgTurnoverCr); put("avgDailyVol", it.avgDailyVol)
+                        put("ticker", it.ticker); put("name", it.name); putD("prevClose", it.prevClose)
+                        putD("atrPct", it.atrPct); putD("atrAbs", it.atrAbs)
+                        putD("avgTurnoverCr", it.avgTurnoverCr); put("avgDailyVol", it.avgDailyVol)
                     })
                 }
             })
@@ -216,8 +231,8 @@ class Store private constructor(private val context: Context) {
                 List(arr.length()) { i ->
                     val j = arr.getJSONObject(i)
                     UniverseStock(
-                        j.getString("ticker"), j.getString("name"), j.getDouble("prevClose"),
-                        j.getDouble("atrPct"), j.getDouble("atrAbs"), j.getDouble("avgTurnoverCr"),
+                        j.getString("ticker"), j.getString("name"), j.num("prevClose"),
+                        j.num("atrPct"), j.num("atrAbs"), j.num("avgTurnoverCr"),
                         j.getLong("avgDailyVol"),
                     )
                 },
@@ -225,33 +240,33 @@ class Store private constructor(private val context: Context) {
         }
 
         fun signalJson(s: IntradaySignal) = JSONObject().apply {
-            put("ticker", s.ticker); put("name", s.name); put("ltp", s.ltp)
-            put("changePct", s.changePct); put("gapPct", s.gapPct); putNum("vwap", s.vwap)
+            put("ticker", s.ticker); put("name", s.name); putD("ltp", s.ltp)
+            putD("changePct", s.changePct); putD("gapPct", s.gapPct); putNum("vwap", s.vwap)
             put("vwapStatus", s.vwapStatus); putNum("ema9", s.ema9); putNum("ema21", s.ema21)
             putNum("ema50", s.ema50); put("emaTrend", s.emaTrend); putNum("rsi", s.rsi)
-            putNum("atr", s.atr); put("atrPct", s.atrPct); put("volRatio", s.volRatio)
-            put("volume", s.volume); putNum("rs", s.rs); putNum("orbHigh", s.orbHigh)
+            putNum("atr", s.atr); putD("atrPct", s.atrPct); putD("volRatio", s.volRatio)
+            putD("volume", s.volume); putNum("rs", s.rs); putNum("orbHigh", s.orbHigh)
             putNum("orbLow", s.orbLow); put("orbStatus", s.orbStatus); put("score", s.score)
             put("signalType", s.signalType); put("direction", s.direction)
             put("entryState", s.entryState); put("tradeSignal", s.tradeSignal ?: JSONObject.NULL)
-            put("volExceptional", s.volExceptional); put("entry", s.entry); put("sl", s.sl)
-            put("t1", s.t1); put("t2", s.t2); put("rr", s.rr); put("candles", s.candles)
+            put("volExceptional", s.volExceptional); putD("entry", s.entry); putD("sl", s.sl)
+            putD("t1", s.t1); putD("t2", s.t2); putD("rr", s.rr); put("candles", s.candles)
             putNum("dayChangePct", s.dayChangePct)
         }
 
         fun signalFrom(j: JSONObject) = IntradaySignal(
-            ticker = j.getString("ticker"), name = j.getString("name"), ltp = j.getDouble("ltp"),
-            changePct = j.getDouble("changePct"), gapPct = j.getDouble("gapPct"), vwap = j.optNum("vwap"),
+            ticker = j.getString("ticker"), name = j.getString("name"), ltp = j.num("ltp"),
+            changePct = j.num("changePct"), gapPct = j.num("gapPct"), vwap = j.optNum("vwap"),
             vwapStatus = j.getString("vwapStatus"), ema9 = j.optNum("ema9"), ema21 = j.optNum("ema21"),
             ema50 = j.optNum("ema50"), emaTrend = j.getString("emaTrend"), rsi = j.optNum("rsi"),
-            atr = j.optNum("atr"), atrPct = j.getDouble("atrPct"), volRatio = j.getDouble("volRatio"),
-            volume = j.getDouble("volume"), rs = j.optNum("rs"), orbHigh = j.optNum("orbHigh"),
+            atr = j.optNum("atr"), atrPct = j.num("atrPct"), volRatio = j.num("volRatio"),
+            volume = j.num("volume"), rs = j.optNum("rs"), orbHigh = j.optNum("orbHigh"),
             orbLow = j.optNum("orbLow"), orbStatus = j.getString("orbStatus"), score = j.getInt("score"),
             signalType = j.getString("signalType"), direction = j.getString("direction"),
             entryState = j.getString("entryState"), tradeSignal = j.optStr("tradeSignal"),
-            volExceptional = j.getBoolean("volExceptional"), entry = j.getDouble("entry"),
-            sl = j.getDouble("sl"), t1 = j.getDouble("t1"), t2 = j.getDouble("t2"),
-            rr = j.getDouble("rr"), candles = j.getInt("candles"),
+            volExceptional = j.getBoolean("volExceptional"), entry = j.num("entry"),
+            sl = j.num("sl"), t1 = j.num("t1"), t2 = j.num("t2"),
+            rr = j.num("rr"), candles = j.getInt("candles"),
             dayChangePct = j.optNum("dayChangePct"),
         )
 
@@ -277,10 +292,10 @@ class Store private constructor(private val context: Context) {
                 s.results.forEach { r ->
                     put(JSONObject().apply {
                         put("t", r.ticker); put("n", r.name); put("g", r.isGolden)
-                        put("s50", r.sma50); put("s200", r.sma200); put("sp", r.spreadPct)
-                        r.lastCross?.let { put("cd", it.date); put("cg", it.golden); put("cp", it.price) }
+                        putD("s50", r.sma50); putD("s200", r.sma200); putD("sp", r.spreadPct)
+                        r.lastCross?.let { put("cd", it.date); put("cg", it.golden); putD("cp", it.price) }
                         putNum("ds", r.daysSince?.toDouble()); putNum("ps", r.pctSince)
-                        put("ltp", r.ltp); put("asOf", r.asOf)
+                        putD("ltp", r.ltp); put("asOf", r.asOf)
                     })
                 }
             })
@@ -295,10 +310,10 @@ class Store private constructor(private val context: Context) {
                     val j = arr.getJSONObject(i)
                     GoldenResult(
                         ticker = j.getString("t"), name = j.getString("n"), isGolden = j.getBoolean("g"),
-                        sma50 = j.getDouble("s50"), sma200 = j.getDouble("s200"), spreadPct = j.getDouble("sp"),
-                        lastCross = if (j.has("cd")) CrossEvent(j.getString("cd"), j.getBoolean("cg"), j.getDouble("cp")) else null,
+                        sma50 = j.num("s50"), sma200 = j.num("s200"), spreadPct = j.num("sp"),
+                        lastCross = if (j.has("cd")) CrossEvent(j.getString("cd"), j.getBoolean("cg"), j.num("cp")) else null,
                         daysSince = j.optNum("ds")?.toInt(), pctSince = j.optNum("ps"),
-                        ltp = j.getDouble("ltp"), asOf = j.optString("asOf"),
+                        ltp = j.num("ltp"), asOf = j.optString("asOf"),
                     )
                 },
             )

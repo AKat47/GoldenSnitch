@@ -18,12 +18,15 @@ import com.akat47.goldensnitch.engine.Ist
 import com.akat47.goldensnitch.live.LiveService
 import com.akat47.goldensnitch.live.LiveState
 import com.akat47.goldensnitch.live.LiveStatus
+import com.akat47.goldensnitch.JobState
+import com.akat47.goldensnitch.work.ScanService
 
 object Notifier {
     const val CH_INTRADAY = "intraday_signals"
     const val CH_GOLDEN = "golden_crosses"
     const val CH_LIVE = "live_scanner"
     const val LIVE_ID = 4000
+    const val SCAN_ID = 4001
     private const val GROUP_INTRADAY = "intraday"
 
     const val EXTRA_TAB = "tab"
@@ -42,8 +45,8 @@ object Notifier {
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_LIVE, "Live scanner", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Ongoing notification while the Angel One live feed runs in market hours"
+            NotificationChannel(CH_LIVE, "Scanner status", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Quiet ongoing notification while the market-hours auto-scan or a scan you started is running"
                 setShowBadge(false)
             }
         )
@@ -53,8 +56,9 @@ object Notifier {
     fun liveNotification(context: Context, s: LiveStatus): android.app.Notification {
         val text = when (s.state) {
             LiveState.LIVE -> buildString {
-                append("Streaming ${s.stocks} stocks")
+                append(if (s.isYahoo) "${s.stocks} stocks every 5 min" else "Streaming ${s.stocks} stocks")
                 if (s.lastScanMs > 0) append(" · scan ${Ist.hhmm(s.lastScanMs)} · ${s.signals} signals")
+                else if (s.isYahoo) append(" · first scan 09:35")
             }
             LiveState.OFF -> "Starting…"
             else -> s.message.ifBlank { s.state.label }
@@ -62,7 +66,14 @@ object Notifier {
         return NotificationCompat.Builder(context, CH_LIVE)
             .setSmallIcon(R.drawable.ic_stat_snitch)
             .setColor(0xFFC9930B.toInt())
-            .setContentTitle(if (s.state == LiveState.LIVE) "Live · Angel One" else "Live scanner · ${s.state.label.lowercase()}")
+            .setContentTitle(
+                when {
+                    s.state == LiveState.LIVE && s.isYahoo -> "Auto-scan · on"
+                    s.state == LiveState.LIVE -> "Live · Angel One"
+                    s.isYahoo -> "Auto-scan · ${s.state.label.lowercase()}"
+                    else -> "Live scanner · ${s.state.label.lowercase()}"
+                }
+            )
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -79,6 +90,35 @@ object Notifier {
         if (!hasPermission(context)) return
         try {
             NotificationManagerCompat.from(context).notify(LIVE_ID, liveNotification(context, s))
+        } catch (e: SecurityException) {
+        }
+    }
+
+    /** Progress notification while a scan runs with the app closed. */
+    fun scanNotification(context: Context, job: JobState?, golden: Boolean): android.app.Notification {
+        val p = job?.progress
+        return NotificationCompat.Builder(context, CH_LIVE)
+            .setSmallIcon(R.drawable.ic_stat_snitch)
+            .setColor(0xFFC9930B.toInt())
+            .setContentTitle(job?.label ?: "Scanning…")
+            .setContentText(
+                if (p != null && p.total > 0) "${p.done} of ${p.total} · ${p.found} found" else "Keeps going if you close the app"
+            )
+            .setProgress(p?.total ?: 0, p?.done ?: 0, p == null || p.total == 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openApp(context, if (golden) "golden" else "intraday", null, 7_300))
+            .addAction(0, "Cancel", ScanService.cancelPendingIntent(context))
+            .build()
+    }
+
+    fun updateScan(context: Context, job: JobState?, golden: Boolean) {
+        if (!hasPermission(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(SCAN_ID, scanNotification(context, job, golden))
         } catch (e: SecurityException) {
         }
     }

@@ -120,16 +120,20 @@ fun SettingsScreen(
             GsCard {
                 Column {
                     ToggleRow(
-                        "Scan in the background",
-                        "About every 15 minutes, 09:30–14:45 on weekdays, plus one golden-cross scan after 4 PM. Uses roughly 40–60 MB of data per trading day.",
-                        settings.background,
-                    ) { v -> onChange { it.copy(background = v) } }
-                    Divider()
-                    ToggleRow(
-                        "Auto-scan while open",
-                        "Re-scan intraday every 5 minutes while the app is on screen",
+                        "Auto-scan in market hours",
+                        "Starts at 09:00 on weekdays, builds today's universe, then scans every 5 minutes from 09:35 to 14:45 and alerts you — with the app closed. " +
+                            "Shows a quiet ongoing notification while it runs. Uses Angel One's live prices when Live mode is on, otherwise Yahoo.",
                         settings.autoScan,
                     ) { v -> onChange { it.copy(autoScan = v) } }
+                    if (settings.autoScan || settings.liveMode || live.state != LiveState.OFF) {
+                        ScannerStatus(live)
+                    }
+                    Divider()
+                    ToggleRow(
+                        "Golden-cross scan after 4 PM",
+                        "Scans all NSE stocks once each weekday after 4 PM (in the background, or when you open the app), and runs backup intraday scans about every 15 minutes if the auto-scan isn't running. Roughly 40–60 MB of data per trading day.",
+                        settings.background,
+                    ) { v -> onChange { it.copy(background = v) } }
                 }
             }
         }
@@ -201,6 +205,24 @@ private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (
 }
 
 @Composable
+private fun ScannerStatus(live: LiveStatus) {
+    val gs = LocalGs.current
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+        val source = if (live.state == LiveState.OFF) "" else if (live.isYahoo) " · Yahoo" else " · Angel One"
+        Text("Status: ${live.state.label}$source", style = MaterialTheme.typography.titleSmall)
+        val detail = buildList {
+            if (live.state == LiveState.OFF) add("Starts at 09:00 on the next trading day, or when you open the app in market hours")
+            else if (live.message.isNotBlank()) add(live.message)
+            if (live.lastTickMs > 0 && !live.isYahoo) add("last price ${Ist.hhmm(live.lastTickMs)}")
+            if (live.lastScanMs > 0) add("last scan ${Ist.hhmm(live.lastScanMs)}")
+        }.joinToString(" · ")
+        if (detail.isNotEmpty()) {
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = gs.muted)
+        }
+    }
+}
+
+@Composable
 private fun AngelCard(
     creds: AngelCreds?,
     check: String?,
@@ -252,25 +274,11 @@ private fun AngelCard(
                 Divider()
                 ToggleRow(
                     "Live mode in market hours",
-                    "Starts at 09:00 on weekdays, streams prices for today's universe and scans at every 5-minute candle close until 14:45 (no new entries after that). " +
+                    "Streams Angel One's real-time prices from 09:00 on weekdays and scans at every 5-minute candle close until 14:45 (no new entries after that), instead of Yahoo's delayed candles. " +
                         "Shows an ongoing notification while it runs.",
                     liveMode,
                     onLiveMode,
                 )
-                if (liveMode || live.state != LiveState.OFF) {
-                    Divider()
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Status: ${live.state.label}", style = MaterialTheme.typography.titleSmall)
-                        val detail = buildList {
-                            if (live.message.isNotBlank()) add(live.message)
-                            if (live.lastTickMs > 0) add("last price ${Ist.hhmm(live.lastTickMs)}")
-                            if (live.lastScanMs > 0) add("last scan ${Ist.hhmm(live.lastScanMs)}")
-                        }.joinToString(" · ")
-                        if (detail.isNotEmpty()) {
-                            Text(detail, style = MaterialTheme.typography.bodySmall, color = gs.muted)
-                        }
-                    }
-                }
             }
         }
     }

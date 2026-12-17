@@ -12,7 +12,8 @@ import com.akat47.goldensnitch.engine.Intraday
 import com.akat47.goldensnitch.engine.Ist
 
 /**
- * Starts the live scanner at 09:00 IST on weekdays with an exact alarm
+ * Starts the market-hours scanner (Angel One live, or Yahoo every 5 minutes)
+ * at 09:00 IST on weekdays with an exact alarm
  * (one of the few ways Android lets an app start a foreground service from
  * the background) and re-arms itself for the next weekday.
  */
@@ -22,8 +23,13 @@ object LiveScheduler {
     /** The live scanner stops at the 14:45 entry cut-off. */
     const val STOP_MINS = Intraday.NEW_ENTRY_CUTOFF + 1
 
-    fun enabled(context: Context): Boolean =
+    /** Angel One live prices: Live mode on and a complete login saved. */
+    fun angelEnabled(context: Context): Boolean =
         Store.get(context).settings.value.liveMode && CredentialStore.get(context).load()?.complete == true
+
+    /** The market-hours scanner runs with Auto-scan on (Yahoo prices) or Live mode on (Angel One). */
+    fun enabled(context: Context): Boolean =
+        Store.get(context).settings.value.autoScan || angelEnabled(context)
 
     fun inWindow(nowMs: Long = System.currentTimeMillis()): Boolean =
         Ist.isWeekday(nowMs) && Ist.minsOf(nowMs) in START_MINS until STOP_MINS

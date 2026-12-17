@@ -4,6 +4,7 @@ import android.content.Context
 import com.akat47.goldensnitch.data.IntradayScan
 import com.akat47.goldensnitch.data.ScanRepository
 import com.akat47.goldensnitch.data.Store
+import com.akat47.goldensnitch.data.Yahoo
 import com.akat47.goldensnitch.data.angel.AngelClient
 import com.akat47.goldensnitch.data.angel.AngelCreds
 import com.akat47.goldensnitch.data.angel.AngelException
@@ -20,6 +21,7 @@ import com.akat47.goldensnitch.engine.r2
 import com.akat47.goldensnitch.notify.AlertEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -50,10 +53,15 @@ data class LiveStatus(
     val lastTickMs: Long = 0,
     val lastScanMs: Long = 0,
     val signals: Int = 0,
+    /** Where prices come from: Angel One's live feed, or Yahoo polled every 5 minutes. */
+    val source: String = SOURCE_ANGEL,
 ) {
     val active: Boolean get() = state in ACTIVE
+    val isYahoo: Boolean get() = source == SOURCE_YAHOO
 
     companion object {
+        const val SOURCE_ANGEL = "angel"
+        const val SOURCE_YAHOO = "yahoo"
         private val ACTIVE = setOf(LiveState.STARTING, LiveState.PREPARING, LiveState.CONNECTING, LiveState.LIVE, LiveState.RECONNECTING)
     }
 }
@@ -64,6 +72,17 @@ object LiveHub {
     val status: StateFlow<LiveStatus> = _status.asStateFlow()
 
     internal fun set(s: LiveStatus) { _status.value = s }
+
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+
+    /** Asks the Yahoo auto-scanner to scan now instead of at the next 5-minute mark. */
+    fun requestScan(): Boolean = requests.trySend(Unit).isSuccess
+
+    internal fun drainRequests() { while (requests.tryReceive().isSuccess) Unit }
+
+    /** Waits up to [timeoutMs]; true if a scan was requested meanwhile. */
+    internal suspend fun awaitRequest(timeoutMs: Long): Boolean =
+        timeoutMs > 0 && withTimeoutOrNull(timeoutMs) { requests.receive() } != null
 }
 
 /**
@@ -107,13 +126,17 @@ class LiveEngine(private val context: Context) {
 
     suspend fun run() = coroutineScope {
         val saved = CredentialStore.get(context).load()
-        if (saved == null || !saved.complete) {
-            emit(LiveStatus(LiveState.ERROR, "Add your Angel One details in Settings"))
+        if (!store.settings.value.liveMode || saved == null || !saved.complete) {
+            runYahoo(null)
             return@coroutineScope
         }
         creds = saved
         emit(LiveStatus(LiveState.STARTING, "Logging in to Angel One…"))
-        if (!loginWithRetry()) return@coroutineScope
+        if (!loginWithRetry()) {
+            // Keep scanning with delayed prices rather than not at all.
+            runYahoo("${status.message} · scanning with Yahoo prices instead")
+            return@coroutineScope
+        }
 
         // Universe (Yahoo daily candles — yesterday's data, so delay doesn't matter)
         val universe = store.universeForToday() ?: run {
@@ -185,6 +208,91 @@ class LiveEngine(private val context: Context) {
                 state = LiveState.STOPPED,
                 message = if (stoppedAtCutoff) "No new entries after 14:45 · last scan ${Ist.hhmm(status.lastScanMs)}"
                 else "Market closed · last scan ${Ist.hhmm(status.lastScanMs)}",
+            )
+        )
+    }
+
+    // ── Yahoo auto-scan (no Angel One) ────────────────────
+
+    /**
+     * Without Angel One: scans today's universe from Yahoo's 5-minute candles
+     * shortly after every 5-minute mark (09:35 → 14:45), or straight away when
+     * the app asks for a scan. Yahoo needs a few seconds to publish a candle.
+     */
+    private suspend fun runYahoo(note: String?) = coroutineScope {
+        LiveHub.drainRequests()
+        emit(LiveStatus(LiveState.PREPARING, note ?: "Getting ready…", source = LiveStatus.SOURCE_YAHOO))
+        val universe = store.universeForToday() ?: run {
+            update { it.copy(message = "Building today's universe…") }
+            repo.buildUniverse { p -> update { it.copy(message = "Building today's universe… ${p.done}/${p.total}") } }
+        }
+        if (universe.stocks.isEmpty()) {
+            emit(status.copy(state = LiveState.ERROR, message = "No stocks qualified for today's universe"))
+            return@coroutineScope
+        }
+        val idle = "Scanning ${universe.stocks.size} stocks every 5 minutes"
+        val last = store.intraday.value?.takeIf { Ist.dateStr(it.atMs) == Ist.dateStr(System.currentTimeMillis()) }
+        update {
+            it.copy(
+                state = LiveState.LIVE, stocks = universe.stocks.size, message = note ?: idle,
+                lastScanMs = last?.atMs ?: 0L, signals = last?.signals?.size ?: 0,
+            )
+        }
+        var holidayChecked = false
+        // Started mid-session with nothing recent: scan straight away.
+        var scanNow = (last == null || System.currentTimeMillis() - last.atMs > INTERVAL_MS) &&
+            Ist.minsOf(System.currentTimeMillis()) in FIRST_SCAN_MINS..Intraday.NEW_ENTRY_CUTOFF
+        while (isActive) {
+            if (!scanNow) {
+                val nowMs = System.currentTimeMillis()
+                val boundary = nowMs - Math.floorMod(nowMs, INTERVAL_MS) + INTERVAL_MS
+                if (!Ist.isWeekday(nowMs) || Ist.dateStr(boundary) != Ist.dateStr(nowMs) ||
+                    Ist.minsOf(boundary) > Intraday.NEW_ENTRY_CUTOFF
+                ) {
+                    stoppedAtCutoff = true
+                    break
+                }
+                val requested = LiveHub.awaitRequest(boundary + YAHOO_SETTLE_MS - nowMs)
+                if (!requested && Ist.minsOf(boundary) < FIRST_SCAN_MINS) continue
+            }
+            scanNow = false
+            val mins = Ist.minsOf(System.currentTimeMillis())
+            if (mins < Intraday.NO_TRADE_END) continue
+            if (mins > Intraday.NEW_ENTRY_CUTOFF) {
+                stoppedAtCutoff = true
+                break
+            }
+            if (!holidayChecked) {
+                val nifty = try { Yahoo.niftyToday() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                if (nifty != null) {
+                    holidayChecked = true
+                    val today = Ist.dateStr(System.currentTimeMillis())
+                    if (nifty.bars.none { Ist.dateStr(it.t * 1000) == today }) {
+                        emit(status.copy(state = LiveState.STOPPED, message = "No prices today — market holiday?"))
+                        return@coroutineScope
+                    }
+                }
+            }
+            update { it.copy(message = "Scanning ${universe.stocks.size} stocks…") }
+            val scan = try {
+                repo.intradayScan(universe) { p -> update { it.copy(message = "Scanning… ${p.done}/${p.total}") } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (scan == null || scan.noTradeWindow) {
+                update { it.copy(message = "Scan failed — trying again at the next 5-minute mark") }
+                continue
+            }
+            AlertEngine.onIntraday(context, scan)
+            update { it.copy(lastScanMs = scan.atMs, signals = scan.signals.size, message = idle) }
+        }
+        emit(
+            status.copy(
+                state = LiveState.STOPPED,
+                message = if (stoppedAtCutoff) "No new entries after 14:45" + (if (status.lastScanMs > 0) " · last scan ${Ist.hhmm(status.lastScanMs)}" else "")
+                else "Stopped",
             )
         )
     }
@@ -375,6 +483,8 @@ class LiveEngine(private val context: Context) {
         const val MAX_STOCKS = 900
         private const val INTERVAL_MS = 300_000L
         private const val SETTLE_MS = 2_500L
+        /** Yahoo publishes a finished 5-minute candle some seconds after the mark. */
+        private const val YAHOO_SETTLE_MS = 40_000L
         private const val DAY_MS = 86_400_000L
         /** First scan at 09:35, when four candles of the day have closed. */
         private const val FIRST_SCAN_MINS = Intraday.NO_TRADE_END + 5
