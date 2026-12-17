@@ -41,6 +41,10 @@ data class PaperTrade(
     val lastMs: Long? = null,
     /** The alert's signal as JSON (score factors, levels, NIFTY change) when it was placed; for analysis. */
     val signal: String? = null,
+    /** [placedPrice] is an Angel One live tick taken when the alert fired (a real fill price). */
+    val liveFill: Boolean = false,
+    /** Version of the settlement rules last applied ([PaperSim.VERSION]). */
+    val sim: Int = 1,
 ) {
     val side: String get() = if (bull) "BUY" else "SELL"
     val active: Boolean get() = state == PaperState.PENDING || state == PaperState.OPEN
@@ -97,6 +101,7 @@ data class PaperTrade(
         put("exitReason", exitReason ?: JSONObject.NULL)
         putN("lastPrice", lastPrice); put("lastMs", lastMs ?: JSONObject.NULL)
         put("signal", signal ?: JSONObject.NULL)
+        put("liveFill", liveFill); put("sim", sim)
     }
 
     companion object {
@@ -130,6 +135,8 @@ data class PaperTrade(
             exitReason = if (j.isNull("exitReason")) null else j.optString("exitReason"),
             lastPrice = j.optD("lastPrice"), lastMs = j.optL("lastMs"),
             signal = if (!j.has("signal") || j.isNull("signal")) null else j.optString("signal"),
+            liveFill = j.optBoolean("liveFill", false),
+            sim = j.optInt("sim", 1),
         )
 
         fun listToJson(list: List<PaperTrade>): JSONArray = JSONArray().apply { list.forEach { put(it.toJson()) } }

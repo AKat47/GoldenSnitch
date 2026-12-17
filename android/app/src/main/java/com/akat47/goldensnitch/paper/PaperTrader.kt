@@ -7,6 +7,7 @@ import com.akat47.goldensnitch.data.Store
 import com.akat47.goldensnitch.data.Yahoo
 import com.akat47.goldensnitch.engine.IntradaySignal
 import com.akat47.goldensnitch.engine.Ist
+import com.akat47.goldensnitch.live.LiveHub
 import com.akat47.goldensnitch.notify.Notifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -45,9 +46,12 @@ object PaperTrader {
                 val id = "$date:${s.ticker}"
                 val existing = byId[id]
                 if (existing == null || (trigger && existing.state == PaperState.PENDING)) {
+                    // With Angel One streaming, the tick at this moment is a real fill price.
+                    val tick = if (trigger) LiveHub.livePrice(s.ticker, maxAgeMs = 30_000L) else null
                     byId[id] = PaperTrade(
                         id = id, date = date, ticker = s.ticker, name = s.name, bull = s.isBull, qty = qty,
-                        placedMs = scan.atMs, market = trigger, placedPrice = s.ltp,
+                        placedMs = scan.atMs, market = trigger, placedPrice = tick?.first ?: s.ltp,
+                        liveFill = tick != null, sim = PaperSim.VERSION,
                         entry = s.entry, sl = s.sl, t1 = s.t1, t2 = s.t2, score = s.score,
                         signal = runCatching {
                             Store.signalJson(s).apply {
@@ -65,7 +69,10 @@ object PaperTrader {
         refreshSoon(context, force = true)
     }
 
-    fun hasActive(context: Context): Boolean = Store.get(context).paper.value.any { it.active }
+    fun hasActive(context: Context): Boolean = Store.get(context).paper.value.any { it.active || needsResettle(it, System.currentTimeMillis()) }
+
+    /** Settled under older rules and recent enough that 1-minute candles still exist (Yahoo keeps ~a week). */
+    private fun needsResettle(t: PaperTrade, now: Long) = t.sim < PaperSim.VERSION && now - t.placedMs < 6 * 86_400_000L
 
     /** Settles in the background; at most once a minute unless [force]. */
     fun refreshSoon(context: Context, force: Boolean = false) {
@@ -80,26 +87,25 @@ object PaperTrader {
     suspend fun update(context: Context) = mutex.withLock {
         val store = Store.get(context)
         val now = System.currentTimeMillis()
-        val active = store.paper.value.filter { it.active }
+        val resettle = store.paper.value.filter { !it.active && needsResettle(it, now) }
+        val active = store.paper.value.filter { it.active } + resettle
         if (active.isEmpty()) return@withLock
         lastRefreshMs = now
-        val chartCache = HashMap<String, List<com.akat47.goldensnitch.engine.Bar>?>()
+        // 1-minute candles (5-minute if Yahoo has none), fetched once per stock.
+        val chartCache = HashMap<String, Pair<List<com.akat47.goldensnitch.engine.Bar>, Long>?>()
         val replayed = active.map { t ->
-            val bars = chartCache.getOrPut(t.ticker) {
-                try {
-                    Yahoo.fiveMinWeek(t.ticker)?.bars
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
+            val data = chartCache.getOrPut(t.ticker) {
+                fetch { Yahoo.oneMinWeek(t.ticker)?.bars?.takeIf { it.isNotEmpty() } }?.let { it to 60_000L }
+                    ?: fetch { Yahoo.fiveMinWeek(t.ticker)?.bars }?.let { it to 300_000L }
             }
             when {
-                bars != null -> PaperSim.replay(t, bars, now)
-                // No candles right now: a market order still fills at its price.
-                t.market && t.state == PaperState.PENDING ->
+                data == null -> if (t.market && t.liveFill && t.state == PaperState.PENDING) {
+                    // No candles right now: a live-priced market order still fills at its price.
                     t.copy(state = PaperState.OPEN, fillMs = t.placedMs, fillPrice = t.placedPrice)
-                else -> t
+                } else t
+                // An older day the candles no longer cover: keep its result, just stop retrying.
+                t in resettle && data.first.none { Ist.dateStr(it.t * 1000) == t.date } -> t.copy(sim = PaperSim.VERSION)
+                else -> PaperSim.replay(t, data.first, now, data.second)
             }
         }
         val before = active.associateBy { it.id }
@@ -111,7 +117,7 @@ object PaperTrader {
         val today = Ist.dateStr(now)
         for (t in replayed) {
             val old = before[t.id] ?: continue
-            if (t.date != today) continue   // settling an earlier day: no pushes
+            if (t.date != today || old in resettle) continue   // re-settling or an earlier day: no pushes
             notifyChange(context, old, t)
         }
         maybeDaySummary(context, now)
@@ -161,6 +167,14 @@ object PaperTrader {
             "${traded.size} trade${if (traded.size == 1) "" else "s"} · $won won, ${traded.size - won} lost · after ≈ charges",
             tab = "paper",
         )
+    }
+
+    private suspend fun <T> fetch(block: suspend () -> T?): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     fun clear(context: Context) {

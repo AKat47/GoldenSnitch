@@ -135,6 +135,7 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
     var detail by remember { mutableStateOf<Detail?>(null) }
     var paperOpen by remember { mutableStateOf<String?>(null) }   // id of the paper trade shown
     var exporting by remember { mutableStateOf(false) }
+    var backtestProgress by remember { mutableStateOf<String?>(null) }
     val exportScope = rememberCoroutineScope()
     val activityContext = LocalContext.current
     /** A signal with its scan time and whether its plan still stands. */
@@ -245,6 +246,24 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     contentPadding = padding,
                     onOpen = { paperOpen = it.id },
                     exporting = exporting,
+                    backtestProgress = backtestProgress,
+                    onBacktest = {
+                        backtestProgress = "Preparing backtest data…"
+                        exportScope.launch {
+                            try {
+                                val file = PaperExport.buildBacktest(activityContext) { done, total ->
+                                    backtestProgress = "Downloading candles: $done of $total stocks…"
+                                }
+                                activityContext.startActivity(PaperExport.shareIntent(activityContext, listOf(file)))
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                vm.say("Couldn't export: ${e.message ?: "unknown error"}")
+                            } finally {
+                                backtestProgress = null
+                            }
+                        }
+                    },
                     onExport = {
                         exporting = true
                         exportScope.launch {

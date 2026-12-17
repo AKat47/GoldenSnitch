@@ -15,15 +15,19 @@ class PaperSimTest {
 
     private fun bar(hhmm: String, o: Double, h: Double, l: Double, c: Double) = Bar(ist(hhmm) / 1000, o, h, l, c, 1000.0)
 
+    /** Alerts here fire a minute before [placed]'s candle; market orders carry a live tick unless [live] is false. */
     private fun trade(
         market: Boolean, bull: Boolean = true, placed: String = "10:00",
         entry: Double = 100.5, sl: Double = 99.0, t1: Double = 101.5, t2: Double = 102.0, qty: Int = 10,
-        placedPrice: Double = 100.0,
+        placedPrice: Double = 100.0, live: Boolean = market,
     ) = PaperTrade(
         id = "2026-12-17:TEST", date = "2026-12-17", ticker = "TEST", name = "Test", bull = bull, qty = qty,
-        placedMs = ist(placed) + 40_000, market = market, placedPrice = placedPrice,
-        entry = entry, sl = sl, t1 = t1, t2 = t2, score = 85,
+        placedMs = ist(placed) - 60_000, market = market, placedPrice = placedPrice,
+        entry = entry, sl = sl, t1 = t1, t2 = t2, score = 85, liveFill = live,
     )
+
+    /** These fixtures are 5-minute candles. */
+    private fun replay(t: PaperTrade, b: List<Bar>, now: Long) = PaperSim.replay(t, b, now, 300_000L)
 
     @Test
     fun marketBuyBooksHalfAtT1AndRestAtT2() {
@@ -32,7 +36,7 @@ class PaperSimTest {
             bar("10:05", 100.2, 101.6, 100.1, 101.5),   // T1
             bar("10:10", 101.5, 102.3, 101.2, 102.1),   // T2
         )
-        val r = PaperSim.replay(trade(market = true), bars, ist("10:20"))
+        val r = replay(trade(market = true), bars, ist("10:20"))
         assertEquals(PaperState.CLOSED, r.state)
         assertEquals("T2", r.exitReason)
         assertEquals(100.0, r.fillPrice!!, 0.0)
@@ -49,7 +53,7 @@ class PaperSimTest {
             bar("10:05", 100.8, 101.0, 100.6, 100.9),    // gapped over 100.5 → fill at the open
             bar("10:10", 100.9, 101.2, 100.7, 101.1),    // forming at "now": ignored
         )
-        val r = PaperSim.replay(trade(market = false), bars, ist("10:12"))
+        val r = replay(trade(market = false), bars, ist("10:12"))
         assertEquals(PaperState.OPEN, r.state)
         assertEquals(100.8, r.fillPrice!!, 0.0)
         assertEquals(101.1, r.lastPrice!!, 0.0)
@@ -59,7 +63,7 @@ class PaperSimTest {
     @Test
     fun fillCandleThatTouchesTheStopIsAStop() {
         val bars = listOf(bar("10:00", 100.0, 100.6, 98.9, 99.2))
-        val r = PaperSim.replay(trade(market = false), bars, ist("10:06"))
+        val r = replay(trade(market = false), bars, ist("10:06"))
         assertEquals(PaperState.CLOSED, r.state)
         assertEquals("STOP", r.exitReason)
         assertEquals(99.0, r.exitPrice!!, 0.0)
@@ -72,7 +76,7 @@ class PaperSimTest {
             bar("10:00", 100.0, 100.2, 99.8, 100.1),
             bar("10:05", 100.1, 101.8, 98.8, 100.0),
         )
-        val r = PaperSim.replay(trade(market = true), bars, ist("10:11"))
+        val r = replay(trade(market = true), bars, ist("10:11"))
         assertEquals("STOP", r.exitReason)
         assertNull(r.t1Price)
     }
@@ -84,7 +88,7 @@ class PaperSimTest {
             bar("10:05", 100.1, 101.6, 100.1, 101.2),    // T1
             bar("10:10", 101.2, 101.3, 99.9, 100.0),     // back to the 100.0 fill
         )
-        val r = PaperSim.replay(trade(market = true), bars, ist("10:16"))
+        val r = replay(trade(market = true), bars, ist("10:16"))
         assertEquals("BREAKEVEN", r.exitReason)
         assertEquals(100.0, r.exitPrice!!, 0.0)
         assertEquals(5 * 1.5, r.grossPnl, 1e-9)
@@ -95,7 +99,7 @@ class PaperSimTest {
         val bars = listOf(bar("10:00", 100.0, 100.2, 99.8, 100.1)) +
             listOf("14:55", "15:00", "15:05", "15:10").map { bar(it, 100.3, 100.6, 100.2, 100.4) } +
             bar("15:15", 100.45, 100.5, 100.3, 100.35)
-        val r = PaperSim.replay(trade(market = true), bars, ist("15:21"))
+        val r = replay(trade(market = true), bars, ist("15:21"))
         assertEquals("SQUARE_OFF", r.exitReason)
         assertEquals(100.45, r.exitPrice!!, 0.0)
         assertEquals(ist("15:15"), r.exitMs)
@@ -104,13 +108,13 @@ class PaperSimTest {
     @Test
     fun unfilledStopOrdersExpireAt1445() {
         val quiet = listOf("10:00", "12:00", "14:40", "14:45").map { bar(it, 100.0, 100.2, 99.8, 100.1) }
-        assertEquals(PaperState.PENDING, PaperSim.replay(trade(market = false), quiet.take(3), ist("14:30")).state)
-        val r = PaperSim.replay(trade(market = false), quiet, ist("14:51"))
+        assertEquals(PaperState.PENDING, replay(trade(market = false), quiet.take(3), ist("14:30")).state)
+        val r = replay(trade(market = false), quiet, ist("14:51"))
         assertEquals(PaperState.EXPIRED, r.state)
         assertEquals(0.0, r.netPnl, 0.0)
         // a break after 14:45 doesn't fill
         val late = quiet + bar("14:50", 100.2, 101.0, 100.1, 100.9)
-        assertEquals(PaperState.EXPIRED, PaperSim.replay(trade(market = false), late, ist("14:56")).state)
+        assertEquals(PaperState.EXPIRED, replay(trade(market = false), late, ist("14:56")).state)
     }
 
     @Test
@@ -121,7 +125,7 @@ class PaperSimTest {
             bar("10:05", 99.9, 100.0, 98.4, 98.6),       // T1 for a short
             bar("10:10", 98.6, 100.1, 98.5, 100.0),      // back up to the 100.0 fill
         )
-        val r = PaperSim.replay(sell, bars, ist("10:16"))
+        val r = replay(sell, bars, ist("10:16"))
         assertEquals("BREAKEVEN", r.exitReason)
         assertEquals(98.5, r.t1Price!!, 0.0)
         assertEquals(5 * 1.5, r.grossPnl, 1e-9)
@@ -130,15 +134,43 @@ class PaperSimTest {
     @Test
     fun earlierDaysSettleFromThatDaysCandles() {
         val wed = "2026-12-16"
-        val t = trade(market = true).copy(id = "$wed:TEST", date = wed, placedMs = ist("10:00", wed) + 40_000)
+        val t = trade(market = true).copy(id = "$wed:TEST", date = wed, placedMs = ist("10:00", wed) - 60_000)
         val bars = listOf(
             Bar(ist("10:00", wed) / 1000, 100.0, 100.2, 99.8, 100.1, 1.0),
             Bar(ist("15:15", wed) / 1000, 100.6, 100.7, 100.5, 100.6, 1.0),
             bar("09:15", 105.0, 106.0, 104.0, 105.5),    // Thursday: must be ignored
         )
-        val r = PaperSim.replay(t, bars, ist("09:20"))
+        val r = replay(t, bars, ist("09:20"))
         assertEquals("SQUARE_OFF", r.exitReason)
         assertEquals(100.6, r.exitPrice!!, 0.0)
+    }
+
+    @Test
+    fun movesBeforeTheAlertDontCount() {
+        // 1-minute candles. The alert fires at 10:00:40; the 10:00 candle's dip below the stop came before it.
+        fun m(hhmm: String, o: Double, h: Double, l: Double, c: Double) = Bar(ist(hhmm) / 1000, o, h, l, c, 1.0)
+        val bars = listOf(
+            m("10:00", 100.0, 100.4, 98.6, 100.3),      // dip to 98.6 before the alert
+            m("10:01", 100.35, 100.6, 100.1, 100.5),     // first candle after the alert: market fill at its open
+            m("10:02", 100.5, 101.7, 100.4, 101.6),      // T1
+            m("10:03", 101.6, 102.2, 101.5, 102.1),      // T2
+        )
+        val t = trade(market = true, live = false).copy(placedMs = ist("10:00") + 40_000)
+        val r = PaperSim.replay(t, bars, ist("10:05"))
+        assertEquals(100.35, r.fillPrice!!, 0.0)
+        assertEquals(ist("10:01"), r.fillMs)
+        assertEquals("T2", r.exitReason)
+        assertEquals(PaperSim.VERSION, r.sim)
+        // a stop order can't fill on the alert's own candle either
+        val stop = trade(market = false).copy(placedMs = ist("10:00") + 40_000, entry = 100.3)
+        assertEquals(ist("10:01"), PaperSim.replay(stop, bars, ist("10:05")).fillMs)
+    }
+
+    @Test
+    fun marketOrderWaitsForTheNextCandleWithoutALiveTick() {
+        val t = trade(market = true, live = false).copy(placedMs = ist("10:00") + 40_000)
+        val bars = listOf(Bar(ist("10:00") / 1000, 100.0, 100.4, 99.6, 100.3, 1.0))
+        assertEquals(PaperState.PENDING, PaperSim.replay(t, bars, ist("10:00") + 50_000).state)
     }
 
     @Test
@@ -158,7 +190,7 @@ class PaperSimTest {
     @Test
     fun jsonRoundTrip() {
         val bars = listOf(bar("10:00", 100.0, 100.4, 99.6, 100.2), bar("10:05", 100.2, 101.6, 100.1, 101.5))
-        val t = PaperSim.replay(trade(market = true), bars, ist("10:11"))
+        val t = replay(trade(market = true), bars, ist("10:11"))
         assertEquals(listOf(t), PaperTrade.listFromJson(PaperTrade.listToJson(listOf(t)).toString()))
         // the alert's signal snapshot survives too
         val withSignal = t.copy(signal = """{"volRatio":2.8,"vwapStatus":"above"}""")

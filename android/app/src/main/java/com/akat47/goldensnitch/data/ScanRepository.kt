@@ -241,7 +241,7 @@ class ScanRepository(context: Context) {
     }
 
     companion object {
-        private const val CONCURRENCY = 8
+        private const val CONCURRENCY = 12
         private const val RETRY_CONCURRENCY = 2
         private val lock = Mutex()
         val isBusy: Boolean get() = lock.isLocked

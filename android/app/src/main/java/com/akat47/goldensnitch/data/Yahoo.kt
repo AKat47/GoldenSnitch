@@ -35,6 +35,13 @@ object Yahoo {
     suspend fun lastPrice(symbol: String): Pair<Double, Long>? =
         chart("$symbol.NS", "interval=1m&range=1d")?.bars?.lastOrNull()?.let { it.close to it.t * 1000 }
 
+    /** One-minute candles for the last five sessions: what paper trades settle on. */
+    suspend fun oneMinWeek(symbol: String): Chart? = chart("$symbol.NS", "interval=1m&range=5d")
+
+    /** 5-minute candles between two times (epoch seconds), for backtest data. */
+    suspend fun fiveMinBetween(symbol: String, fromS: Long, toS: Long): Chart? =
+        chart(if (symbol.startsWith("^")) symbol else "$symbol.NS", "interval=5m&period1=$fromS&period2=$toS")
+
     /** NIFTY 50's 5-minute candles for the last five sessions. */
     suspend fun niftyWeek(): Chart? = chart("^NSEI", "interval=5m&range=5d")
 

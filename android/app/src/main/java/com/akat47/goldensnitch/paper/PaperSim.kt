@@ -11,14 +11,18 @@ import kotlin.math.min
  * repeatable: the same candles always give the same result, so it can be
  * re-run at any time (even after the phone killed the app) to settle a trade.
  *
- * Rules
- *  - BUY/SELL NOW alerts fill at the alert's price. STRONG alerts wait as a
+ * Rules (version [VERSION])
+ *  - Only candles that start after the alert count: what happened earlier in
+ *    the alert's own candle can't fill or stop the trade. Trades settle on
+ *    1-minute candles (5-minute as a fallback).
+ *  - BUY/SELL NOW alerts fill at the Angel One live price taken when the alert
+ *    fired, or else at the open of the next candle. STRONG alerts wait as a
  *    stop order at the plan's entry; a candle through it fills at the entry
- *    (or at the candle's open if it gapped through). Unfilled at 14:45: expired.
+ *    (or its open if it gapped through). Unfilled at 14:45: expired.
  *  - Exits: half at T1, then the stop moves to the fill price; the rest at T2,
  *    the stop, or the 15:15 square-off. A candle that touches both the stop
  *    and a target counts as the stop (we can't tell which came first).
- *  - On the candle that fills the order only the stop is checked.
+ *  - On the candle that fills a stop order only the stop is checked.
  */
 object PaperSim {
 
@@ -28,17 +32,18 @@ object PaperSim {
     /** Intraday positions are closed at 15:15. */
     const val SQUARE_OFF = 15 * 60 + 15
 
-    private const val BAR_MS = 300_000L
+    /** Settlement rules version; trades settled under an older one are re-settled. */
+    const val VERSION = 2
 
-    fun replay(t: PaperTrade, dayBars: List<Bar>, nowMs: Long): PaperTrade {
+    fun replay(t: PaperTrade, dayBars: List<Bar>, nowMs: Long, barMs: Long = 60_000L): PaperTrade {
+        val BAR_MS = barMs
         val bars = dayBars.filter { Ist.dateStr(it.t * 1000) == t.date }.sortedBy { it.t }
         val last = bars.lastOrNull { it.t * 1000 <= nowMs }
         val done = bars.filter { it.t * 1000 + BAR_MS <= nowMs }     // finished candles only
-        val firstBarMs = t.placedMs - Math.floorMod(t.placedMs, BAR_MS)
-        val after = done.filter { it.t * 1000 >= firstBarMs }
+        val after = done.filter { it.t * 1000 >= t.placedMs }        // candles that start after the alert
         var r = t.copy(
             state = PaperState.PENDING, fillMs = null, fillPrice = null, t1Ms = null, t1Price = null,
-            exitMs = null, exitPrice = null, exitReason = null,
+            exitMs = null, exitPrice = null, exitReason = null, sim = VERSION,
             lastPrice = last?.close ?: t.lastPrice, lastMs = last?.t?.times(1000) ?: t.lastMs,
         )
         val bull = t.bull
@@ -47,8 +52,17 @@ object PaperSim {
 
         // ── Entry ──
         var startIdx: Int
-        if (t.market) {
+        if (t.market && t.liveFill) {
             r = r.copy(state = PaperState.OPEN, fillMs = t.placedMs, fillPrice = t.placedPrice)
+            startIdx = 0
+        } else if (t.market) {
+            val b = after.firstOrNull()
+            if (b == null) {
+                // No candle after the alert yet; if the day is over there never will be.
+                val over = Ist.dateStr(nowMs) != t.date || Ist.minsOf(nowMs) >= Intraday.MARKET_CLOSE + 15
+                return if (over) r.copy(state = PaperState.EXPIRED, exitMs = t.placedMs, exitReason = "EXPIRED") else r
+            }
+            r = r.copy(state = PaperState.OPEN, fillMs = ms(b), fillPrice = b.open)
             startIdx = 0
         } else {
             val i = after.indexOfFirst { b ->

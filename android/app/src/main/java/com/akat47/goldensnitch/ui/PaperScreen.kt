@@ -61,6 +61,8 @@ fun PaperScreen(
     onOpen: (PaperTrade) -> Unit = {},
     onExport: () -> Unit = {},
     exporting: Boolean = false,
+    onBacktest: () -> Unit = {},
+    backtestProgress: String? = null,
 ) {
     val gs = LocalGs.current
     val today = Ist.dateStr(now)
@@ -119,6 +121,17 @@ fun PaperScreen(
                         Text("Export trades for analysis", style = MaterialTheme.typography.labelLarge)
                     }
                 }
+            }
+        }
+        item {
+            TextButton(
+                onClick = onBacktest, enabled = backtestProgress == null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    backtestProgress ?: "Export backtest data (all stocks, last ~8 days)",
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
 
