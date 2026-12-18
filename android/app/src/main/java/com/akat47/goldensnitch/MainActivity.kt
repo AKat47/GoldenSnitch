@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -59,6 +60,7 @@ import com.akat47.goldensnitch.ui.GoldenScreen
 import com.akat47.goldensnitch.ui.GoldenSnitchTheme
 import com.akat47.goldensnitch.ui.IntradayScreen
 import com.akat47.goldensnitch.ui.LocalGs
+import com.akat47.goldensnitch.ui.NearingScreen
 import com.akat47.goldensnitch.ui.PaperDetailSheet
 import com.akat47.goldensnitch.ui.PaperScreen
 import com.akat47.goldensnitch.ui.SettingsScreen
@@ -66,6 +68,7 @@ import com.akat47.goldensnitch.ui.SettingsScreen
 enum class Tab(val key: String, val label: String) {
     INTRADAY("intraday", "Intraday"),
     GOLDEN("golden", "Golden"),
+    NEARING("nearing", "Nearing"),
     PAPER("paper", "Paper"),
     ALERTS("alerts", "Alerts"),
     SETTINGS("settings", "Settings");
@@ -176,6 +179,8 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
         val ticker = r.second
         if (ticker != null && r.first == Tab.PAPER) {
             paper.firstOrNull { it.ticker == ticker }?.let { paperOpen = it.id }
+        } else if (ticker != null && r.first == Tab.NEARING) {
+            golden?.results?.firstOrNull { it.ticker == ticker }?.let { detail = Detail.Cross(it, nearing = true) }
         } else if (ticker != null) {
             intraday?.signals?.firstOrNull { it.ticker == ticker }?.let { detail = signalDetail(it) }
                 ?: golden?.results?.firstOrNull { it.ticker == ticker }?.let { detail = Detail.Cross(it) }
@@ -216,6 +221,15 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                     onOpen = { detail = Detail.Cross(it) },
                     contentPadding = padding,
                 )
+                Tab.NEARING -> NearingScreen(
+                    scan = golden,
+                    job = goldenJob,
+                    now = now,
+                    onScan = vm::scanGolden,
+                    onCancel = vm::cancelGolden,
+                    onOpen = { detail = Detail.Cross(it, nearing = true) },
+                    contentPadding = padding,
+                )
                 Tab.ALERTS -> AlertsScreen(
                     alerts = alerts,
                     notificationsAllowed = notificationsAllowed,
@@ -230,6 +244,8 @@ private fun App(vm: MainViewModel, request: Pair<Tab, String?>?, onRequestHandle
                                 ?: run { tab = Tab.INTRADAY }
                             "golden" -> golden?.results?.firstOrNull { it.ticker == t }?.let { detail = Detail.Cross(it) }
                                 ?: run { tab = Tab.GOLDEN }
+                            "nearing" -> golden?.results?.firstOrNull { it.ticker == t }?.let { detail = Detail.Cross(it, nearing = true) }
+                                ?: run { tab = Tab.NEARING }
                         }
                     },
                     onClear = { vm.clearAlerts(); seenAlerts = 0 },
@@ -351,6 +367,7 @@ fun AppScaffold(
                             when (t) {
                                 Tab.INTRADAY -> Icon(painterResource(R.drawable.ic_trending), contentDescription = null)
                                 Tab.GOLDEN -> Icon(Icons.Filled.Star, contentDescription = null)
+                                Tab.NEARING -> Icon(Icons.Filled.DateRange, contentDescription = null)
                                 Tab.PAPER -> Icon(Icons.Filled.Create, contentDescription = null)
                                 Tab.ALERTS -> BadgedBox(badge = {
                                     if (unread > 0 && tab != Tab.ALERTS) Badge { Text(if (unread > 9) "9+" else unread.toString()) }

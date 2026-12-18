@@ -20,6 +20,8 @@ data class Settings(
     val alertStrong: Boolean = true,
     val alertTrigger: Boolean = true,
     val alertGolden: Boolean = true,
+    /** Notify when a stock comes within ~5 sessions of a golden cross. */
+    val alertNearing: Boolean = true,
     /** One push after each trading day's first scan, even when nothing qualifies. */
     val alertCheckin: Boolean = true,
     val background: Boolean = true,
@@ -136,6 +138,7 @@ class Store private constructor(private val context: Context) {
         alertStrong = prefs.getBoolean("alertStrong", true),
         alertTrigger = prefs.getBoolean("alertTrigger", true),
         alertGolden = prefs.getBoolean("alertGolden", true),
+        alertNearing = prefs.getBoolean("alertNearing", true),
         alertCheckin = prefs.getBoolean("alertCheckin", true),
         background = prefs.getBoolean("background", true),
         autoScan = prefs.getBoolean("autoScan", true),
@@ -150,6 +153,7 @@ class Store private constructor(private val context: Context) {
             .putBoolean("alertStrong", s.alertStrong)
             .putBoolean("alertTrigger", s.alertTrigger)
             .putBoolean("alertGolden", s.alertGolden)
+            .putBoolean("alertNearing", s.alertNearing)
             .putBoolean("alertCheckin", s.alertCheckin)
             .putBoolean("background", s.background)
             .putBoolean("autoScan", s.autoScan)
@@ -349,6 +353,8 @@ class Store private constructor(private val context: Context) {
                         r.lastCross?.let { put("cd", it.date); put("cg", it.golden); putD("cp", it.price) }
                         putNum("ds", r.daysSince?.toDouble()); putNum("ps", r.pctSince)
                         putD("ltp", r.ltp); put("asOf", r.asOf)
+                        putNum("s10", r.spread10); putNum("sl50", r.slope50); putNum("sl200", r.slope200)
+                        putNum("to", r.turnoverCr); putNum("cx", r.crossIn?.toDouble())
                     })
                 }
             })
@@ -367,6 +373,8 @@ class Store private constructor(private val context: Context) {
                         lastCross = if (j.has("cd")) CrossEvent(j.getString("cd"), j.getBoolean("cg"), j.num("cp")) else null,
                         daysSince = j.optNum("ds")?.toInt(), pctSince = j.optNum("ps"),
                         ltp = j.num("ltp"), asOf = j.optString("asOf"),
+                        spread10 = j.optNum("s10"), slope50 = j.optNum("sl50"), slope200 = j.optNum("sl200"),
+                        turnoverCr = j.optNum("to"), crossIn = j.optNum("cx")?.toInt(),
                     )
                 },
             )

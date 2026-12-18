@@ -69,7 +69,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
             }
             val goldenFresh = !ScanJobs.goldenStale(store.golden.value?.atMs, now)
-            if (settings.alertGolden && mins >= ScanJobs.GOLDEN_AFTER_MINS && store.lastGoldenAutoDate != today && !goldenFresh && !ScanJobs.goldenBusy) {
+            if ((settings.alertGolden || settings.alertNearing) && mins >= ScanJobs.GOLDEN_AFTER_MINS && store.lastGoldenAutoDate != today && !goldenFresh && !ScanJobs.goldenBusy) {
                 val scan = repo.goldenScan()
                 if (scan.results.isNotEmpty()) {
                     store.lastGoldenAutoDate = today

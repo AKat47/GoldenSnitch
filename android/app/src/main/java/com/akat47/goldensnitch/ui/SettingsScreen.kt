@@ -92,6 +92,12 @@ fun SettingsScreen(
                     ) { v -> onChange { it.copy(alertGolden = v) } }
                     Divider()
                     ToggleRow(
+                        "Nearing a golden cross",
+                        "A stock's 50-day average is about 5 sessions from crossing above its 200-day (if the price holds). Once per approach.",
+                        settings.alertNearing,
+                    ) { v -> onChange { it.copy(alertNearing = v) } }
+                    Divider()
+                    ToggleRow(
                         "Daily check-in",
                         "One notification after the first scan each trading day, even when nothing qualifies, so you know scanning ran",
                         settings.alertCheckin,

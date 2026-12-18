@@ -99,6 +99,7 @@ private fun AlertCard(a: AlertItem, now: Long, onClick: () -> Unit) {
     val gs = LocalGs.current
     val (tag, color) = when (a.kind) {
         "golden" -> "Golden cross" to gs.gold
+        "nearing" -> "Nearing cross" to gs.gold
         "intraday" -> "Intraday" to gs.info
         else -> "Info" to gs.muted
     }

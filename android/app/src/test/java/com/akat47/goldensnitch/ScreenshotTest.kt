@@ -35,6 +35,7 @@ import com.akat47.goldensnitch.ui.DetailContent
 import com.akat47.goldensnitch.ui.GoldenScreen
 import com.akat47.goldensnitch.ui.GoldenSnitchTheme
 import com.akat47.goldensnitch.ui.IntradayScreen
+import com.akat47.goldensnitch.ui.NearingScreen
 import com.akat47.goldensnitch.ui.PaperScreen
 import com.akat47.goldensnitch.paper.Quote
 import com.akat47.goldensnitch.ui.PaperDetailContent
@@ -119,6 +120,21 @@ class ScreenshotTest {
     fun golden() = shot("4-golden") {
         AppScaffold(Tab.GOLDEN, unread = 0, onTab = {}) { p ->
             GoldenScreen(Samples.golden(now), job = null, now = now, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p)
+        }
+    }
+
+    @Test
+    fun nearing() = shot("19-nearing") {
+        AppScaffold(Tab.NEARING, unread = 0, onTab = {}) { p ->
+            NearingScreen(Samples.nearing(now), job = null, now = now, onScan = {}, onCancel = {}, onOpen = {}, contentPadding = p)
+        }
+    }
+
+    @Test
+    fun nearingDetail() = shot("20-nearing-detail") {
+        val r = Samples.nearing(now).results.first { it.ticker == "HDFCLIFE" }
+        Box(Modifier.fillMaxSize().background(com.akat47.goldensnitch.ui.LocalGs.current.card)) {
+            DetailContent(Detail.Cross(r, nearing = true), Samples.dailyHistory(r), loading = false, modifier = Modifier.padding(top = 16.dp))
         }
     }
 
@@ -348,6 +364,30 @@ private object Samples {
     })
 
     fun intraday(now: Long) = IntradayScan(now - 3 * 60_000L, 0.38, 248, 2, false, signals)
+
+    fun nearing(now: Long): GoldenScan {
+        fun n(t: String, name: String, ltp: Double, s50: Double, s200: Double, s10: Double, sl50: Double, sl200: Double, cx: Int, to: Double = 40.0) =
+            GoldenResult(t, name, false, s50, s200, (s50 - s200) / s200 * 100, CrossEvent("2026-07-02", false, s200), 165, null, ltp, "2026-12-14",
+                spread10 = s10, slope50 = sl50, slope200 = sl200, turnoverCr = to, crossIn = cx)
+        return GoldenScan(now - 18 * 3_600_000L, 2134, 11, listOf(
+            n("HDFCLIFE", "HDFC Life Insurance Company Limited", 742.30, 701.55, 706.20, -2.31, 2.9, 0.4, 3),
+            n("BEL", "Bharat Electronics Limited", 301.85, 287.40, 290.95, -2.90, 3.4, 0.2, 5),
+            n("DMART", "Avenue Supermarts Limited", 4011.60, 3820.25, 3899.10, -3.55, 2.1, -0.3, 9),
+            n("SUNPHARMA", "Sun Pharmaceutical Industries Limited", 1689.20, 1652.10, 1690.30, -3.10, 1.2, 0.1, 14),
+            n("ZEEL", "Zee Entertainment Enterprises Limited", 129.40, 124.20, 128.35, -4.70, 1.9, -0.6, 18),
+        ) + golden(now).results)
+    }
+
+    /** ~300 daily closes whose 50-day is catching up with the 200-day, ending at [r]'s price. */
+    fun dailyHistory(r: GoldenResult): PriceHistory {
+        val n = 300
+        val closes = List(n) { i ->
+            val x = i.toDouble() / n
+            r.ltp * (1.12 - 0.42 * x + 0.36 * x * x * x) * (1 + 0.012 * sin(i / 4.0))
+        }.let { c -> c.map { it * r.ltp / c.last() } }
+        fun sma(p: Int) = List<Double?>(n) { i -> if (i < p - 1) null else closes.subList(i - p + 1, i + 1).average() }
+        return PriceHistory(closes, "Feb 2026", "14 Dec", mapOf("50-day" to sma(50), "200-day" to sma(200)))
+    }
 
     fun golden(now: Long): GoldenScan {
         fun g(t: String, n: String, golden: Boolean, days: Int?, pct: Double?, ltp: Double, s50: Double, s200: Double) =

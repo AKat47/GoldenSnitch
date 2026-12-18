@@ -124,8 +124,9 @@ class ScanRepository(context: Context) {
         val failed = forEachWithRetry(stocks, { d -> onProgress(Progress(d, stocks.size, golden.get())) }) { s ->
             val chart = Yahoo.daily(s.ticker, 420) ?: return@forEachWithRetry false
             val closes = DoubleArray(chart.bars.size) { chart.bars[it].close }
+            val volumes = DoubleArray(chart.bars.size) { chart.bars[it].volume }
             val dates = chart.bars.map { utcDateStr(it.t) }
-            GoldenCross.analyse(s.ticker, s.name, closes, dates, now)?.let {
+            GoldenCross.analyse(s.ticker, s.name, closes, dates, now, volumes)?.let {
                 results += it
                 if (it.isGolden) golden.incrementAndGet()
             }

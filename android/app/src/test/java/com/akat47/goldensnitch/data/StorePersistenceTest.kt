@@ -1,6 +1,7 @@
 package com.akat47.goldensnitch.data
 
 import android.app.Application
+import com.akat47.goldensnitch.engine.GoldenResult
 import com.akat47.goldensnitch.engine.IntradaySignal
 import com.akat47.goldensnitch.engine.UniverseStock
 import com.akat47.goldensnitch.live.LiveScheduler
@@ -73,6 +74,15 @@ class StorePersistenceTest {
             listOf(UniverseStock("TCS", "Tata Consultancy", 3200.0, 1.9, 60.8, 900.0, 2_500_000L)),
         )
         assertEquals(u, Store.universeFrom(Store.universeJson(u).toString()))
+        val g = GoldenScan(
+            1_765_940_000_000L, 2444, 3,
+            listOf(
+                GoldenResult("UP", "Up Ltd", false, 512.4, 520.1, -1.48, null, null, null, 560.0, "2026-12-17",
+                    spread10 = -3.1, slope50 = 2.2, slope200 = -0.3, turnoverCr = 11.5, crossIn = 7),
+                GoldenResult("OLD", "Old scan", true, 100.0, 90.0, 11.11, null, null, null, 101.0, "2026-12-17"),
+            ),
+        )
+        assertEquals(g, Store.goldenFrom(Store.goldenJson(g).toString()))
     }
 
     @Test

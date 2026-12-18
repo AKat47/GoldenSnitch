@@ -372,11 +372,11 @@ fun SignalCard(s: IntradaySignal, status: PlanStatus = PlanStatus.ACTIVE, asOfMs
 }
 
 @Composable
-fun RowScope.InlineLevel(label: String, value: Double, color: Color) {
+fun RowScope.InlineLevel(label: String, value: Double, color: Color, suffix: String = "") {
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = LocalGs.current.muted)
         Spacer(Modifier.width(5.dp))
-        Text(Fmt.num(value), style = MaterialTheme.typography.labelMedium.merge(Numbers), fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+        Text(Fmt.num(value) + suffix, style = MaterialTheme.typography.labelMedium.merge(Numbers), fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
     }
 }
 

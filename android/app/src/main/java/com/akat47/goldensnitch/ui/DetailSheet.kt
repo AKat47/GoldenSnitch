@@ -70,7 +70,8 @@ sealed interface Detail {
         val status: PlanStatus = PlanStatus.ACTIVE,
         val asOfMs: Long? = null,
     ) : Detail { override val ticker get() = s.ticker }
-    data class Cross(val r: GoldenResult) : Detail { override val ticker get() = r.ticker }
+    /** [nearing]: shown from the Nearing tab, so the header and notes are about the coming cross. */
+    data class Cross(val r: GoldenResult, val nearing: Boolean = false) : Detail { override val ticker get() = r.ticker }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,7 +107,7 @@ fun DetailContent(detail: Detail, history: PriceHistory?, loading: Boolean, modi
     ) {
         when (detail) {
             is Detail.Signal -> SignalHeader(detail.s, detail.status, detail.asOfMs)
-            is Detail.Cross -> CrossHeader(detail.r)
+            is Detail.Cross -> CrossHeader(detail.r, detail.nearing)
         }
         Spacer(Modifier.height(16.dp))
 
@@ -123,7 +124,7 @@ fun DetailContent(detail: Detail, history: PriceHistory?, loading: Boolean, modi
         Spacer(Modifier.height(14.dp))
         when (detail) {
             is Detail.Signal -> SignalStats(detail.s, detail.status)
-            is Detail.Cross -> CrossStats(detail.r)
+            is Detail.Cross -> CrossStats(detail.r, detail.nearing)
         }
 
         Spacer(Modifier.height(20.dp))
@@ -405,18 +406,22 @@ private fun activeExplainer(s: IntradaySignal): String = when (s.entryState) {
 }
 
 @Composable
-private fun CrossHeader(r: GoldenResult) {
+private fun CrossHeader(r: GoldenResult, nearing: Boolean) {
     val gs = LocalGs.current
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(r.ticker, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
             Text(r.name, style = MaterialTheme.typography.bodySmall, color = gs.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Pill(
-            if (r.isGolden) "Golden cross" else "Death cross",
-            if (r.isGolden) gs.gold else gs.down,
-            if (r.isGolden) gs.goldContainer else gs.downContainer,
-        )
+        if (nearing && r.crossIn != null) {
+            Pill("Cross in ~${r.crossIn} sessions", Ink, ScoreGold)
+        } else {
+            Pill(
+                if (r.isGolden) "Golden cross" else "Death cross",
+                if (r.isGolden) gs.gold else gs.down,
+                if (r.isGolden) gs.goldContainer else gs.downContainer,
+            )
+        }
     }
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.Bottom) {
@@ -430,8 +435,26 @@ private fun CrossHeader(r: GoldenResult) {
 }
 
 @Composable
-private fun CrossStats(r: GoldenResult) {
+private fun CrossStats(r: GoldenResult, nearing: Boolean) {
     val gs = LocalGs.current
+    if (nearing) {
+        Text("Approaching the cross", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            (r.crossIn?.let { "If the price holds at ${Fmt.price(r.ltp)}, the 50-day average crosses above the 200-day in about $it sessions. " } ?: "") +
+                "The gap is ${Fmt.pct(r.spreadPct)} now" + (r.spread10?.let { ", from ${Fmt.pct(it)} ten sessions ago" } ?: "") + ". " +
+                (r.slope50?.let { "The 50-day rose ${Fmt.pct(it)} over those ten sessions" } ?: "") +
+                (r.slope200?.let { " and the 200-day ${if (it >= 0) "rose" else "fell"} ${Fmt.pct(kotlin.math.abs(it))}." } ?: "."),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "A falling price slows the 50-day and can stop the cross. Price above both averages makes it more likely." +
+                (r.turnoverCr?.let { " Trades about ₹${Fmt.num(it, 0)} Cr a day." } ?: ""),
+            style = MaterialTheme.typography.bodySmall, color = gs.muted,
+        )
+        Spacer(Modifier.height(14.dp))
+    }
     Row {
         LevelCell("50-day average", Fmt.price(r.sma50), gs.gold)
         LevelCell("200-day average", Fmt.price(r.sma200), gs.info)

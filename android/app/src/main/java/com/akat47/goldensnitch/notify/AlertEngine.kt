@@ -60,6 +60,7 @@ object AlertEngine {
 
     fun onGolden(context: Context, scan: GoldenScan) {
         val store = Store.get(context)
+        onNearing(context, scan)
         if (!store.settings.value.alertGolden) return
         val crosses = scan.results.filter {
             it.isGolden && it.lastCross?.golden == true && (it.daysSince ?: 99) <= 3
@@ -106,6 +107,35 @@ object AlertEngine {
         val body = "${scan.scanned - scan.failed} stocks checked · $found$nifty. " +
             "Scanning every 5 minutes until 14:45 — you'll get a push when a stock qualifies."
         return title to body
+    }
+
+    /** Sessions or fewer to the projected cross that make a stock worth a notification. */
+    const val NEARING_ALERT_SESSIONS = 5
+
+    /**
+     * Stocks that have just come within [NEARING_ALERT_SESSIONS] sessions of a
+     * golden cross. Once per approach: keyed on the date the 50-day last fell
+     * below the 200-day.
+     */
+    private fun onNearing(context: Context, scan: GoldenScan) {
+        val store = Store.get(context)
+        if (!store.settings.value.alertNearing) return
+        val close = scan.results.filter { it.isNearing && (it.crossIn ?: 99) <= NEARING_ALERT_SESSIONS }
+            .sortedWith(compareBy({ it.crossIn }, { -it.spreadPct }))
+        if (close.isEmpty()) return
+        fun key(r: com.akat47.goldensnitch.engine.GoldenResult) = "N:${r.ticker}:${r.lastCross?.date ?: "-"}"
+        val fresh = store.claimForever(close.map { key(it) })
+        val news = close.filter { key(it) in fresh }
+        if (news.isEmpty()) return
+        val lines = news.map { "${it.ticker} · ~${it.crossIn} sessions · gap ${Fmt.pct(it.spreadPct)}" }
+        val title = if (news.size == 1) "⏳ Nearing a golden cross: ${news[0].ticker}" else "⏳ ${news.size} stocks nearing a golden cross"
+        val body = if (news.size == 1) "${news[0].name}: about ${news[0].crossIn} sessions away if the price holds"
+                   else news.take(4).joinToString(", ") { it.ticker } + if (news.size > 4) " +${news.size - 4} more" else ""
+        store.addAlerts(listOf(AlertItem(scan.atMs, "nearing", news.singleOrNull()?.ticker, title, lines.joinToString("\n"))))
+        Notifier.post(
+            context, id = 2001, channel = Notifier.CH_GOLDEN, title = title, body = body,
+            tab = "nearing", ticker = news.singleOrNull()?.ticker, lines = if (news.size > 1) lines else emptyList(),
+        )
     }
 
     fun sendTest(context: Context) {
