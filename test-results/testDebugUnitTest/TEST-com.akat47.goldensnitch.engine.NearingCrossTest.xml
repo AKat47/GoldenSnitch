@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.engine.NearingCrossTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T00:31:07" hostname="runnervm5g69j" time="0.058">
+  <properties/>
+  <testcase name="projectionMatchesBruteForce" classname="com.akat47.goldensnitch.engine.NearingCrossTest" time="0.058"/>
+  <testcase name="aStockClimbingTowardTheCrossIsNearing" classname="com.akat47.goldensnitch.engine.NearingCrossTest" time="0.0"/>
+  <testcase name="illiquidOrAlreadyGoldenIsNot" classname="com.akat47.goldensnitch.engine.NearingCrossTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

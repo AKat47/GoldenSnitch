@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.live.LiveFeedTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-18T00:31:07" hostname="runnervm5g69j" time="0.017">
+  <properties/>
+  <testcase name="buildsCandlesFromTicks" classname="com.akat47.goldensnitch.live.LiveFeedTest" time="0.001"/>
+  <testcase name="parsesAngelCandles" classname="com.akat47.goldensnitch.live.LiveFeedTest" time="0.006"/>
+  <testcase name="parsesQuoteAndLtpPackets" classname="com.akat47.goldensnitch.live.LiveFeedTest" time="0.001"/>
+  <testcase name="schedulesNextWeekdayAtNine" classname="com.akat47.goldensnitch.live.LiveFeedTest" time="0.003"/>
+  <testcase name="subscribeRequest" classname="com.akat47.goldensnitch.live.LiveFeedTest" time="0.001"/>
+  <testcase name="completedOnlyDropsTheFormingCandle" classname="com.akat47.goldensnitch.live.LiveFeedTest" time="0.0"/>
+  <testcase name="totpMatchesRfc6238" classname="com.akat47.goldensnitch.live.LiveFeedTest" time="0.002"/>
+  <testcase name="midDayStartAndRepairDontDoubleCountVolume" classname="com.akat47.goldensnitch.live.LiveFeedTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

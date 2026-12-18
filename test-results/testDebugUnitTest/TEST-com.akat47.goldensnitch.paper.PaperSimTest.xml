@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.paper.PaperSimTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-18T00:31:07" hostname="runnervm5g69j" time="0.007">
+  <properties/>
+  <testcase name="earlierDaysSettleFromThatDaysCandles" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.001"/>
+  <testcase name="marketBuyBooksHalfAtT1AndRestAtT2" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <testcase name="movesBeforeTheAlertDontCount" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <testcase name="sellsAreMirrored" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.001"/>
+  <testcase name="sizingTargetsTheRiskAndCapsTheValue" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <testcase name="chargesAreInTheRightRange" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <testcase name="fillCandleThatTouchesTheStopIsAStop" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <testcase name="jsonRoundTrip" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.002"/>
+  <testcase name="openTradesAreSquaredOffAt1515" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.001"/>
+  <testcase name="unfilledStopOrdersExpireAt1445" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <testcase name="candleTouchingStopAndTargetCountsAsStop" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <testcase name="afterT1TheStopMovesToTheFill" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.001"/>
+  <testcase name="marketOrderWaitsForTheNextCandleWithoutALiveTick" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <testcase name="stopOrderFillsAtTheEntryOrTheGapOpen" classname="com.akat47.goldensnitch.paper.PaperSimTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

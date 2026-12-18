@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.data.StorePersistenceTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T00:31:07" hostname="runnervm5g69j" time="0.122">
+  <properties/>
+  <testcase name="autoScanAloneStartsTheMarketHoursScanner" classname="com.akat47.goldensnitch.data.StorePersistenceTest" time="0.065"/>
+  <testcase name="savedScanIsOnDiskAndReadsBack" classname="com.akat47.goldensnitch.data.StorePersistenceTest" time="0.023"/>
+  <testcase name="nanValuesNeitherCrashNorLoseTheScan" classname="com.akat47.goldensnitch.data.StorePersistenceTest" time="0.018"/>
+  <testcase name="universeAndGoldenRoundTrip" classname="com.akat47.goldensnitch.data.StorePersistenceTest" time="0.016"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

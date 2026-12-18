@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.engine.EngineParityTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-18T00:31:07" hostname="runnervm5g69j" time="0.325">
+  <properties/>
+  <testcase name="intradayScanMatchesWebApp" classname="com.akat47.goldensnitch.engine.EngineParityTest" time="0.148"/>
+  <testcase name="intradayUniverseMatchesWebApp" classname="com.akat47.goldensnitch.engine.EngineParityTest" time="0.007"/>
+  <testcase name="goldenCrossMatchesWebApp" classname="com.akat47.goldensnitch.engine.EngineParityTest" time="0.034"/>
+  <testcase name="triggerLevelsStartFromCurrentPrice" classname="com.akat47.goldensnitch.engine.EngineParityTest" time="0.135"/>
+  <testcase name="roundingMatchesToFixed" classname="com.akat47.goldensnitch.engine.EngineParityTest" time="0.001"/>
+  <testcase name="istHelpers" classname="com.akat47.goldensnitch.engine.EngineParityTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
