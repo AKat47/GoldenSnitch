@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -210,7 +214,10 @@ private fun Check(label: String, ok: Boolean) {
             Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(if (ok) gs.upContainer else MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (ok) "✓" else "–", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (ok) gs.up else gs.muted)
+            Icon(
+                if (ok) Icons.Filled.Check else Icons.Filled.Close, contentDescription = if (ok) "yes" else "no",
+                modifier = Modifier.size(11.dp), tint = if (ok) gs.up else gs.muted,
+            )
         }
         Spacer(Modifier.width(5.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, color = if (ok) MaterialTheme.colorScheme.onSurface else gs.muted)
