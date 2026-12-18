@@ -84,7 +84,7 @@ fun NearingScreen(
         item { ScreenHeader("Nearing golden cross", "50-day average closing in on the 200-day, from the scan after 4 PM") }
 
         item {
-            if (job != null) JobCard(job, onCancel)
+            if (job != null) JobCard(job, "crosses", onCancel)
             else GsCard {
                 if (scan == null || needsRescan) {
                     Column(Modifier.padding(14.dp)) {
