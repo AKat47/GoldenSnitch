@@ -134,12 +134,10 @@ test('simulateDay: time window blocks entries outside it', () => {
   assert.equal(bt.simulateDay(day(), null, null, { requireTime: true, timeStart: 570, timeEnd: 600 }), null);
 });
 
-// BUG: with requireTime on, the loop `break`s at the first candle after
-// timeEnd even when a trade is open, so target / stop-loss / VWAP exits stop
-// being checked and the trade is force-closed at the day's last candle.
-// Here price collapses after 10:50 and the trade exits at 15:25 for about −52%
-// instead of being stopped out near −1.7%.
-test('simulateDay: open trade keeps its stop-loss after the entry window closes', { skip: 'BUG: exits are not checked after timeEnd when requireTime is on' }, () => {
+// Regression: with requireTime on, the time window used to stop exit checks
+// for an open trade too, so a trade that should stop out near −1.7% was
+// force-closed at 15:25 for about −52%. The window now only gates entries.
+test('simulateDay: open trade keeps its stop-loss after the entry window closes', () => {
   const t = bt.simulateDay(day(75, i => (i >= 19 ? -1 : zig(i))), null, null, { requireTime: true, timeStart: 570, timeEnd: 630 });
   assert.ok(t.exitPrice >= t.sl, `exit ${t.exitPrice} fell through stop ${t.sl}`);
   assert.notEqual(t.exitTime, '15:25');

@@ -253,12 +253,15 @@ function simulateDay(candles, prevClose, avgDailyVol, cfg) {
     // Hard floor: never enter before 9:15
     if(m < 9*60+15) continue;
 
-    // Time window gate (only enforce if requireTime is on)
-    if(cfg.requireTime) {
-      if(m < timeStart) continue;
-      if(m > timeEnd)   break;
-    } else {
-      if(m > 15*60+10) break; // always stop entries at 15:10
+    // Time window gate for new entries (only enforce if requireTime is on).
+    // An open trade keeps having its exits checked after the window closes.
+    if(!(trade&&!trade.exitTime)) {
+      if(cfg.requireTime) {
+        if(m < timeStart) continue;
+        if(m > timeEnd)   break;
+      } else {
+        if(m > 15*60+10) break; // always stop entries at 15:10
+      }
     }
 
     // Already in a trade — check exits
