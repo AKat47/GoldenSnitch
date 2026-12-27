@@ -412,6 +412,13 @@ async function backtestSymbol(sym, cfg, jwt, angelKey) {
 }
 
 // ── Handler ───────────────────────────────────────────────
+// parseFloat(undefined) is NaN, so `parseFloat(x) ?? d` never falls back.
+// Use the default for anything that isn't a finite number (0 is kept).
+function numberOr(v, d) {
+  const n = parseFloat(v);
+  return Number.isFinite(n) ? n : d;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -436,8 +443,8 @@ module.exports = async (req, res) => {
     timeStart:    parseInt(body?.timeStart)  || 570,
     timeEnd:      parseInt(body?.timeEnd)    || 885,
     requireGap:   body?.requireGap   !== false,
-    gapDown:      parseFloat(body?.gapDown)  ?? -2,
-    gapUp:        parseFloat(body?.gapUp)    ??  3,
+    gapDown:      numberOr(body?.gapDown, -2),
+    gapUp:        numberOr(body?.gapUp,    3),
   };
 
   // ── Angel One (optional — Yahoo fallback) ───────────────

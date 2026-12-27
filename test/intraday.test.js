@@ -154,16 +154,20 @@ test('intraday-backtest handler: empty request returns zero stats', async () => 
   assert.equal(res.body.cfg.timeStart, 570);
 });
 
-// BUG: `parseFloat(body?.gapDown) ?? -2` — parseFloat(undefined) is NaN, not
-// null/undefined, so the default never applies. With gapDown/gapUp NaN every
-// comparison in simulateDay's gap filter is false, so the (default-on) gap
-// filter silently lets every gap through when the client omits these fields.
-test('intraday-backtest handler defaults gapDown/gapUp to -2/3', { skip: 'BUG: ?? after parseFloat never falls back (NaN)' }, async () => {
+test('intraday-backtest handler defaults gapDown/gapUp to -2/3', async () => {
   const handler = freshRequire('api/intraday-backtest.js');
   const res = mockRes();
   await handler({ method: 'POST', body: { symbols: [] } }, res);
   assert.equal(res.body.cfg.gapDown, -2);
   assert.equal(res.body.cfg.gapUp, 3);
+});
+
+test('intraday-backtest handler keeps explicit gap values, including 0', async () => {
+  const handler = freshRequire('api/intraday-backtest.js');
+  const res = mockRes();
+  await handler({ method: 'POST', body: { symbols: [], gapDown: '0', gapUp: -1.5 } }, res);
+  assert.equal(res.body.cfg.gapDown, 0);
+  assert.equal(res.body.cfg.gapUp, -1.5);
 });
 
 // ── scanSymbol (live scanner scoring) ─────────────────────
