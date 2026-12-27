@@ -66,3 +66,6 @@ module.exports = async (req, res) => {
     return res.status(200).json({ ok: false, error: e.message });
   }
 };
+
+// Exposed for unit tests
+Object.assign(module.exports, { parseCsv });

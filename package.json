@@ -2,6 +2,9 @@
   "name": "goldensnitch",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "dependencies": {
     "mongodb": "^6.8.0"
   }

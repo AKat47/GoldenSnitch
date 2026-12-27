@@ -82,3 +82,6 @@ module.exports = async (req, res) => {
     return res.status(200).json({ ok: false, error: 'Login failed: ' + e.message });
   }
 };
+
+// Exposed for unit tests
+Object.assign(module.exports, { verifyPassword, signToken });
