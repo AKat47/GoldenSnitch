@@ -180,3 +180,6 @@ module.exports = async (req, res) => {
     }
   });
 };
+
+// Exposed for unit tests
+Object.assign(module.exports, { findLastGoldenCross, backtestSymbol });

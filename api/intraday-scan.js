@@ -535,3 +535,6 @@ module.exports = async (req, res) => {
       : { status: 'YAHOO', loaded: symbols.length, requested: symbols.length, failed: [] },
   });
 };
+
+// Exposed for unit tests
+Object.assign(module.exports, { emaCalc, rsiCalc, vwapCalc, atrCalc, scanSymbol });

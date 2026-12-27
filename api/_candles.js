@@ -110,4 +110,4 @@ async function loadBatch(symbols, jwt, angelKey) {
   return { data, loaded: Object.keys(data).length, failed, requested: symbols.length };
 }
 
-module.exports = { getCandles, loadBatch, istDateStr };
+module.exports = { getCandles, loadBatch, istDateStr, istMinsOf, istStampFromTs, mapRow };

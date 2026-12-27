@@ -501,3 +501,6 @@ module.exports = async (req, res) => {
     angelError,
   });
 };
+
+// Exposed for unit tests
+Object.assign(module.exports, { ema, rsi, vwapArr, atr, adxCalc, istMins, istDateStr, istTimeStr, calcDailyATR, simulateDay });

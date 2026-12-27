@@ -146,3 +146,6 @@ module.exports = async (req, res) => {
     dataSource: jwt ? 'angel' : 'yahoo', angelError,
   });
 };
+
+// Exposed for unit tests
+Object.assign(module.exports, { calcATR });

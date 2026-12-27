@@ -156,4 +156,4 @@ function daysAgoIST(n) {
   return new Date(Date.now() + 5.5*60*60*1000 - n*86400000);
 }
 
-module.exports = { authenticate, getTokenMap, fetchCandles, istStr, istNowStr, daysAgoIST };
+module.exports = { authenticate, getTokenMap, fetchCandles, istStr, istNowStr, daysAgoIST, b32decode, totpCode };

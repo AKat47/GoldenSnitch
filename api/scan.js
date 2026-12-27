@@ -139,3 +139,6 @@ module.exports = async (req, res) => {
 
   return res.status(200).json({ ok: true, results });
 };
+
+// Exposed for unit tests
+Object.assign(module.exports, { sma, analyseSymbol });

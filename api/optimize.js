@@ -231,3 +231,6 @@ module.exports = async (req, res) => {
     slValues,
   });
 };
+
+// Exposed for unit tests
+Object.assign(module.exports, { findLastGoldenCross, runCombos, mergeInto, finalise });
