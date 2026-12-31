@@ -156,8 +156,8 @@ fun SettingsScreen(
                 Column {
                     ToggleRow(
                         "Paper trade my alerts",
-                        "Places a simulated order for every intraday alert you get: STRONG signals wait at the entry price (cancelled if not filled by 14:45), " +
-                            "BUY/SELL NOW alerts fill straight away. Half is booked at T1 and the stop moves to the entry; the rest exits at T2, the stop, " +
+                        "Places a simulated order for every BUY/SELL NOW alert, filled straight away. STRONG alerts are a heads-up and aren't traded. " +
+                            "Half is booked at T1 and the stop moves to the entry; the rest exits at T2, the stop, " +
                             "or the 15:15 square-off. No real orders are ever sent.",
                         settings.paperTrading,
                     ) { v -> onChange { it.copy(paperTrading = v) } }
@@ -173,6 +173,20 @@ fun SettingsScreen(
                                 listOf(500, 1000, 2500, 5000).forEach { r ->
                                     GsFilterChip(settings.paperRisk == r, Fmt.inr(r.toDouble())) {
                                         onChange { it.copy(paperRisk = r) }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text("Trades open at once", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Alerts past this limit still reach you, but aren't paper traded",
+                                style = MaterialTheme.typography.bodySmall, color = LocalGs.current.muted,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(3, 5, 8, 0).forEach { m ->
+                                    GsFilterChip(settings.paperMaxOpen == m, if (m == 0) "No limit" else "$m") {
+                                        onChange { it.copy(paperMaxOpen = m) }
                                     }
                                 }
                             }
@@ -212,7 +226,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(10.dp))
                     Text("Strategy", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Same rules as the GoldenSnitch web app: momentum scanner v3 (no-trade window 09:15–09:30, volume ≥ 1.5× gate, RSI 20–80, pullback → trigger state machine) and the 50/200-day golden cross.",
+                        "Same rules as the GoldenSnitch web app: momentum scanner v3 (no-trade window 09:15–09:30, volume ≥ 1.5× gate, RSI 20–80, pullback → trigger state machine) and the 50/200-day golden cross. The app also skips buys with RSI above 65.",
                         style = MaterialTheme.typography.bodySmall, color = gs.muted,
                     )
                     Spacer(Modifier.height(10.dp))

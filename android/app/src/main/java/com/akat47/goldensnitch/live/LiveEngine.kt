@@ -498,6 +498,7 @@ class LiveEngine(private val context: Context) {
                     niftyChange = niftyChange, nowMs = atMs,
                     officialOpen = officialOpen[token],
                     minCandlesOnSide = Intraday.MIN_CANDLES_ON_SIDE,
+                    maxBuyRsi = Intraday.MAX_BUY_RSI,
                 )
             }.getOrNull()
         }.sortedWith(Intraday.signalOrder)

@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import com.akat47.goldensnitch.data.Store
 import com.akat47.goldensnitch.data.Yahoo
 import com.akat47.goldensnitch.engine.Bar
+import com.akat47.goldensnitch.engine.Intraday
 import com.akat47.goldensnitch.engine.Ist
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,11 +57,13 @@ object PaperExport {
             put("exportedAtIst", "${Ist.dateStr(now)} ${Ist.hhmm(now)} IST")
             put("notes", JSONArray().apply {
                 put("Times are epoch milliseconds; candle t is epoch seconds (bar start). Prices in INR.")
-                put("Paper rules v${PaperSim.VERSION}: only candles starting after the alert count (1-minute candles). STRONG alert = stop order at entry until 14:45; BUY/SELL NOW = Angel One live tick if liveFill, else next candle's open. Half at T1, then stop to the fill; rest at T2, stop or 15:15 square-off. Same-candle stop+target counts as stop.")
+                put("Paper rules v${PaperSim.VERSION}: only candles starting after the alert count (1-minute candles). STRONG alert = stop order at entry until 14:45 (app 1.8 and older only); BUY/SELL NOW = Angel One live tick if liveFill, else next candle's open. Half at T1, then stop to the fill; rest at T2, stop or 15:15 square-off. Same-candle stop+target counts as stop.")
+                put("Trades with rules = 2 (app 1.9+): only BUY/SELL NOW alerts trade; no buys with RSI above ${Intraday.MAX_BUY_RSI}; fills past the stop or T2 are SKIPPED; qty is cut at the fill so the loss at the stop stays at plannedRisk (planQty is the size before that); MAX_OPEN = left out because maxOpenTrades were open.")
                 put("netPnl is after approximate Angel One intraday charges.")
             })
             put("settings", JSONObject().apply {
                 put("paperRisk", settings.paperRisk)
+                put("maxOpenTrades", settings.paperMaxOpen)
                 put("maxPositionValue", PaperTrade.MAX_POSITION_VALUE)
                 put("liveMode", settings.liveMode)
                 put("alertStrong", settings.alertStrong)
@@ -204,7 +207,7 @@ object PaperExport {
             "date", "ticker", "side", "qty", "score", "order", "placed", "placed_price", "entry", "sl", "t1", "t2",
             "state", "fill_time", "fill_price", "t1_time", "t1_price", "exit_time", "exit_price", "exit_reason",
             "gross_pnl", "charges", "net_pnl", "r_multiple", "planned_risk",
-        ) + SIGNAL_COLUMNS
+        ) + SIGNAL_COLUMNS + listOf("rules", "plan_qty")
         appendLine(head.joinToString(","))
         fun time(ms: Long?) = ms?.let { Ist.hhmm(it) } ?: ""
         fun num(x: Double?) = x?.takeIf { it.isFinite() }?.let { "%.2f".format(java.util.Locale.US, it) } ?: ""
@@ -219,7 +222,7 @@ object PaperExport {
                 num(t.placedPrice), num(t.entry), num(t.sl), num(t.t1), num(t.t2), t.state.name.lowercase(),
                 time(t.fillMs), num(t.fillPrice), time(t.t1Ms), num(t.t1Price), time(t.exitMs), num(t.exitPrice),
                 t.exitReason ?: "", num(t.grossPnl), num(t.charges), num(t.netPnl), num(t.rMultiple), num(t.plannedRisk),
-            ) + SIGNAL_COLUMNS.map { k -> if (sig == null || !sig.has(k) || sig.isNull(k)) "" else sig.get(k) }
+            ) + SIGNAL_COLUMNS.map { k -> if (sig == null || !sig.has(k) || sig.isNull(k)) "" else sig.get(k) } + listOf(t.rules, t.planQty)
             appendLine(row.joinToString(",") { cell(it) })
         }
     }

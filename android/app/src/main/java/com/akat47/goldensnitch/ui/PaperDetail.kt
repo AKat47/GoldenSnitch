@@ -159,9 +159,13 @@ fun PaperDetailContent(
             }
             else -> {
                 Text("Not filled", style = MaterialTheme.typography.labelMedium, color = gs.muted)
-                Text("Cancelled at 14:45", style = MaterialTheme.typography.titleLarge)
+                Text(if (t.exitReason == "EXPIRED") "Cancelled at 14:45" else "Not traded", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "The price never reached ${Fmt.price(t.entry)}, so no shares were bought and nothing was lost.",
+                    when (t.exitReason) {
+                        "SKIPPED" -> "By the first price after the alert, it had already passed the stop or T2, so the trade was skipped."
+                        "MAX_OPEN" -> "The most trades you allow at once were already open. You can change the limit in Settings."
+                        else -> "The price never reached ${Fmt.price(t.entry)}, so no shares were bought and nothing was lost."
+                    },
                     style = MaterialTheme.typography.bodySmall, color = gs.muted,
                 )
             }
@@ -333,7 +337,7 @@ private fun timeline(t: PaperTrade): List<Pair<Long, String>> = buildList {
         PaperState.CLOSED -> add(
             (t.exitMs ?: t.placedMs) to "Closed ${t.openQtyAtExit()} at ${Fmt.price(t.exitPrice ?: 0.0)}, ${exitReason(t.exitReason).lowercase()}. Net ${PaperTrader.rupees(t.netPnl)}"
         )
-        PaperState.EXPIRED -> add((t.exitMs ?: Ist.atMins(t.placedMs, PaperSim.FILL_CUTOFF)) to "Not filled by 14:45, cancelled")
+        PaperState.EXPIRED -> add((t.exitMs ?: Ist.atMins(t.placedMs, PaperSim.FILL_CUTOFF)) to PaperTrader.cancelReason(t).replaceFirstChar { it.uppercase() })
         PaperState.OPEN -> add(Ist.atMins(t.placedMs, PaperSim.SQUARE_OFF) to "Squares off at 15:15 unless the stop or T2 comes first")
         PaperState.PENDING -> add(Ist.atMins(t.placedMs, PaperSim.FILL_CUTOFF) to "Cancelled at 14:45 if not filled")
     }

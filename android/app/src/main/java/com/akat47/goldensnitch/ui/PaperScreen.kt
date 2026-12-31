@@ -140,7 +140,7 @@ fun PaperScreen(
                 EmptyState(
                     "📝", "No paper trades yet",
                     "When an intraday alert reaches your phone, a paper order is placed here automatically. " +
-                        "STRONG signals wait at their entry price; BUY/SELL NOW alerts fill straight away.",
+                        "BUY/SELL NOW alerts fill straight away; STRONG signals are a heads-up and aren't traded.",
                 )
             }
         }
@@ -363,7 +363,7 @@ private fun statusLine(t: PaperTrade): String {
     val placed = "${if (t.market) "Market order" else "Stop order"} placed ${Ist.hhmm(t.placedMs)} · score ${t.score}"
     return when (t.state) {
         PaperState.PENDING -> "$placed · fills if price ${if (t.bull) "rises to" else "falls to"} ${Fmt.price(t.entry)} by 14:45"
-        PaperState.EXPIRED -> "$placed · not filled by 14:45, cancelled"
+        PaperState.EXPIRED -> "$placed · ${PaperTrader.cancelReason(t)}"
         PaperState.OPEN -> buildString {
             append("Filled ${Ist.hhmm(t.fillMs ?: t.placedMs)}")
             if (t.t1Price != null) append(" · T1 booked ${t.firstLot} · stop now at entry")

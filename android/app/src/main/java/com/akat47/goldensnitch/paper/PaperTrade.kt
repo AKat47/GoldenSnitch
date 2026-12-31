@@ -36,7 +36,7 @@ data class PaperTrade(
     val t1Price: Double? = null,
     val exitMs: Long? = null,       // the rest (or all) closed / order expired
     val exitPrice: Double? = null,
-    val exitReason: String? = null, // STOP, BREAKEVEN, T2, SQUARE_OFF, EXPIRED
+    val exitReason: String? = null, // STOP, BREAKEVEN, T2, SQUARE_OFF, EXPIRED, SKIPPED, MAX_OPEN
     val lastPrice: Double? = null,  // latest candle close, for open P&L
     val lastMs: Long? = null,
     /** The alert's signal as JSON (score factors, levels, NIFTY change) when it was placed; for analysis. */
@@ -45,6 +45,10 @@ data class PaperTrade(
     val liveFill: Boolean = false,
     /** Version of the settlement rules last applied ([PaperSim.VERSION]). */
     val sim: Int = 1,
+    /** Entry rules the order was placed under ([PaperSim.RULES]); older trades keep the rules they had. */
+    val rules: Int = 1,
+    /** Shares sized from the plan. [qty] can be lower once the order fills (see [PaperSim.fill]). */
+    val planQty: Int = qty,
 ) {
     val side: String get() = if (bull) "BUY" else "SELL"
     val active: Boolean get() = state == PaperState.PENDING || state == PaperState.OPEN
@@ -58,8 +62,8 @@ data class PaperTrade(
         else -> 0
     }
 
-    /** Rupees lost if the stop is hit on the full position — what sizing aimed for. */
-    val plannedRisk: Double get() = qty * abs(entry - sl)
+    /** Rupees lost if the stop is hit after a fill at the planned entry — what sizing aimed for. */
+    val plannedRisk: Double get() = planQty * abs(entry - sl)
 
     private fun move(from: Double, to: Double) = if (bull) to - from else from - to
 
@@ -102,6 +106,7 @@ data class PaperTrade(
         putN("lastPrice", lastPrice); put("lastMs", lastMs ?: JSONObject.NULL)
         put("signal", signal ?: JSONObject.NULL)
         put("liveFill", liveFill); put("sim", sim)
+        put("rules", rules); put("planQty", planQty)
     }
 
     companion object {
@@ -137,6 +142,8 @@ data class PaperTrade(
             signal = if (!j.has("signal") || j.isNull("signal")) null else j.optString("signal"),
             liveFill = j.optBoolean("liveFill", false),
             sim = j.optInt("sim", 1),
+            rules = j.optInt("rules", 1),
+            planQty = j.optInt("planQty", j.getInt("qty")),
         )
 
         fun listToJson(list: List<PaperTrade>): JSONArray = JSONArray().apply { list.forEach { put(it.toJson()) } }

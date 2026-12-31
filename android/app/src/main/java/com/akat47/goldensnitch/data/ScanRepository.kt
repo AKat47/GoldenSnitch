@@ -84,6 +84,7 @@ class ScanRepository(context: Context) {
                 prevClose = u.prevClose, avgDailyVol = u.avgDailyVol.toDouble(),
                 niftyChange = nifty, nowMs = now,
                 minCandlesOnSide = Intraday.MIN_CANDLES_ON_SIDE,
+                maxBuyRsi = Intraday.MAX_BUY_RSI,
             )?.let { candidates[u.ticker] = rows; signals += it }
             true
         }
@@ -98,6 +99,7 @@ class ScanRepository(context: Context) {
                 niftyChange = nifty, nowMs = now,
                 officialOpen = open,
                 minCandlesOnSide = Intraday.MIN_CANDLES_ON_SIDE,
+                maxBuyRsi = Intraday.MAX_BUY_RSI,
             )
         }
         val scan = IntradayScan(now, nifty?.r2(), stocks.size, failed, false, confirmed.sortedWith(Intraday.signalOrder))

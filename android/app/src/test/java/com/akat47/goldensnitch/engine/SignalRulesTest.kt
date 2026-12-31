@@ -34,11 +34,11 @@ class SignalRulesTest {
         }
     }
 
-    private fun scan(officialOpen: Double? = null, minCandlesOnSide: Int = 0) = Intraday.scanSymbol(
+    private fun scan(officialOpen: Double? = null, minCandlesOnSide: Int = 0, maxBuyRsi: Double = 80.0) = Intraday.scanSymbol(
         ticker = "LALITHAA", name = "Lalithaa Jewellery Mart Limited", rows = rows,
         prevClose = f.getDouble("prevClose"), avgDailyVol = 9000.0 * 75, niftyChange = f.getDouble("niftyChange"),
         nowMs = f.getLong("nowMs"), entryAtMarketOnTrigger = false,
-        officialOpen = officialOpen, minCandlesOnSide = minCandlesOnSide,
+        officialOpen = officialOpen, minCandlesOnSide = minCandlesOnSide, maxBuyRsi = maxBuyRsi,
     )
 
     @Test
@@ -82,6 +82,15 @@ class SignalRulesTest {
         assertNotNull(scan(minCandlesOnSide = 2))
         assertNull(scan(minCandlesOnSide = 3))
         assertNull(scan(minCandlesOnSide = Intraday.MIN_CANDLES_ON_SIDE))
+    }
+
+    @Test
+    fun buysAboveTheRsiLimitAreSkipped() {
+        val base = scan()!!
+        assertTrue(base.isBull)
+        val rsi = base.rsi!!
+        assertNotNull(scan(maxBuyRsi = rsi))
+        assertNull(scan(maxBuyRsi = rsi - 0.1))
     }
 
     @Test

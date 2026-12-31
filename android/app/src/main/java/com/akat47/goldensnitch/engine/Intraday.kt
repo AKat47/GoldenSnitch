@@ -70,6 +70,11 @@ object Intraday {
     const val NEW_ENTRY_CUTOFF = 14 * 60 + 45
     /** Candles a stock must close on the same side of VWAP before it counts as a signal (app default). */
     const val MIN_CANDLES_ON_SIDE = 3
+    /**
+     * Buys are skipped above this RSI (app default). In the 17-31 Dec 2026 paper
+     * trades, buys above 65 averaged -0.42R and lost on every day.
+     */
+    const val MAX_BUY_RSI = 65.0
 
     /** Pre-market filter on ~65 days of daily candles. */
     fun qualify(ticker: String, name: String, rows: List<Bar>): UniverseStock? {
@@ -138,6 +143,8 @@ object Intraday {
         officialOpen: Double? = null,
         /** Require this many consecutive candles on the signal's side of VWAP (0 = web app behaviour). */
         minCandlesOnSide: Int = 0,
+        /** Skip buys whose RSI is above this (80 = web app behaviour). */
+        maxBuyRsi: Double = 80.0,
     ): IntradaySignal? {
         if (rows.size < 15) return null
         val today = Ist.dateStr(nowMs)
@@ -242,6 +249,8 @@ object Intraday {
         }
 
         if (curRSI != null && (curRSI > 80 || curRSI < 20)) return null
+        // Compared at the one decimal shown on screen.
+        if (isBull && curRSI != null && curRSI.r1() > maxBuyRsi) return null
 
         // ── Scoring (0–100) ──
         var score = 0

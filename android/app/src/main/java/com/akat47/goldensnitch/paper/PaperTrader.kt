@@ -19,7 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.abs
 
 /**
- * Places a paper order for each intraday alert that reached the phone and
+ * Places a paper order for each BUY/SELL NOW alert that reached the phone and
  * keeps the paper book up to date. Nothing here talks to a broker.
  */
 object PaperTrader {
@@ -30,43 +30,67 @@ object PaperTrader {
 
     /**
      * [sent]: the alerts just posted, with whether each was a BUY/SELL NOW trigger.
-     * One paper trade per stock per day; a BUY/SELL NOW alert for a stock still
-     * waiting at its entry turns that order into a market fill.
+     * See [place] for which of them become paper trades.
      */
     fun onAlerts(context: Context, scan: IntradayScan, sent: List<Pair<IntradaySignal, Boolean>>) {
         val store = Store.get(context)
         val settings = store.settings.value
         if (!settings.paperTrading || sent.isEmpty() || scan.reviewOnly || scan.noTradeWindow) return
-        val date = Ist.dateStr(scan.atMs)
         store.updatePaper { list ->
-            val byId = LinkedHashMap<String, PaperTrade>().apply { list.forEach { put(it.id, it) } }
-            for ((s, trigger) in sent) {
-                val qty = PaperTrade.sizeFor(s.entry, s.sl, settings.paperRisk.toDouble())
-                if (qty <= 0 || !(s.ltp > 0)) continue
-                val id = "$date:${s.ticker}"
-                val existing = byId[id]
-                if (existing == null || (trigger && existing.state == PaperState.PENDING)) {
-                    // With Angel One streaming, the tick at this moment is a real fill price.
-                    val tick = if (trigger) LiveHub.livePrice(s.ticker, maxAgeMs = 30_000L) else null
-                    byId[id] = PaperTrade(
-                        id = id, date = date, ticker = s.ticker, name = s.name, bull = s.isBull, qty = qty,
-                        placedMs = scan.atMs, market = trigger, placedPrice = tick?.first ?: s.ltp,
-                        liveFill = tick != null, sim = PaperSim.VERSION,
-                        entry = s.entry, sl = s.sl, t1 = s.t1, t2 = s.t2, score = s.score,
-                        signal = runCatching {
-                            Store.signalJson(s).apply {
-                                put("niftyChange", scan.niftyChange ?: org.json.JSONObject.NULL)
-                                put("scanAtMs", scan.atMs)
-                                put("source", scan.source)
-                                put("alert", if (trigger) "TRIGGER" else "STRONG")
-                            }.toString()
-                        }.getOrNull(),
-                    )
-                }
-            }
-            byId.values.toList()
+            place(
+                list, sent, scan.atMs, settings.paperRisk.toDouble(), settings.paperMaxOpen,
+                // With Angel One streaming, the tick at this moment is a real fill price.
+                livePrice = { LiveHub.livePrice(it, maxAgeMs = 30_000L)?.first },
+                snapshot = { s ->
+                    runCatching {
+                        Store.signalJson(s).apply {
+                            put("niftyChange", scan.niftyChange ?: org.json.JSONObject.NULL)
+                            put("scanAtMs", scan.atMs)
+                            put("source", scan.source)
+                            put("alert", "TRIGGER")
+                        }.toString()
+                    }.getOrNull()
+                },
+            )
         }
         refreshSoon(context, force = true)
+    }
+
+    /**
+     * Adds a market order for each BUY/SELL NOW alert, one per stock per day.
+     * STRONG alerts are a heads-up only: waiting for them with a stop order lost
+     * 0.56R a trade in the 17-31 Dec 2026 paper results. With [maxOpen] trades
+     * already open, the order is recorded as cancelled (MAX_OPEN), so the export
+     * shows what the limit left out.
+     */
+    fun place(
+        list: List<PaperTrade>, sent: List<Pair<IntradaySignal, Boolean>>, atMs: Long,
+        risk: Double, maxOpen: Int,
+        livePrice: (String) -> Double? = { null }, snapshot: (IntradaySignal) -> String? = { null },
+    ): List<PaperTrade> {
+        val date = Ist.dateStr(atMs)
+        val byId = LinkedHashMap<String, PaperTrade>().apply { list.forEach { put(it.id, it) } }
+        for ((s, trigger) in sent) {
+            if (!trigger) continue
+            val qty = PaperTrade.sizeFor(s.entry, s.sl, risk)
+            if (qty <= 0 || !(s.ltp > 0)) continue
+            val id = "$date:${s.ticker}"
+            val existing = byId[id]
+            if (existing != null && existing.state != PaperState.PENDING) continue
+            val open = byId.values.count { it.date == date && it.active && it.id != id }
+            val full = maxOpen > 0 && open >= maxOpen
+            val tick = if (full) null else livePrice(s.ticker)
+            byId[id] = PaperTrade(
+                id = id, date = date, ticker = s.ticker, name = s.name, bull = s.isBull, qty = qty,
+                placedMs = atMs, market = true, placedPrice = tick ?: s.ltp,
+                liveFill = tick != null, sim = PaperSim.VERSION, rules = PaperSim.RULES,
+                entry = s.entry, sl = s.sl, t1 = s.t1, t2 = s.t2, score = s.score,
+                state = if (full) PaperState.EXPIRED else PaperState.PENDING,
+                exitMs = if (full) atMs else null, exitReason = if (full) "MAX_OPEN" else null,
+                signal = snapshot(s),
+            )
+        }
+        return byId.values.toList()
     }
 
     fun hasActive(context: Context): Boolean = Store.get(context).paper.value.any { it.active || needsResettle(it, System.currentTimeMillis()) }
@@ -101,7 +125,7 @@ object PaperTrader {
             when {
                 data == null -> if (t.market && t.liveFill && t.state == PaperState.PENDING) {
                     // No candles right now: a live-priced market order still fills at its price.
-                    t.copy(state = PaperState.OPEN, fillMs = t.placedMs, fillPrice = t.placedPrice)
+                    PaperSim.fill(t, t.placedMs, t.placedPrice)
                 } else t
                 // An older day the candles no longer cover: keep its result, just stop retrying.
                 t in resettle && data.first.none { Ist.dateStr(it.t * 1000) == t.date } -> t.copy(sim = PaperSim.VERSION)
@@ -179,6 +203,13 @@ object PaperTrader {
 
     fun clear(context: Context) {
         Store.get(context).updatePaper { emptyList() }
+    }
+
+    /** Why an order never filled. */
+    fun cancelReason(t: PaperTrade): String = when (t.exitReason) {
+        "SKIPPED" -> "price already past the stop or T2, skipped"
+        "MAX_OPEN" -> "too many trades open, not traded"
+        else -> "not filled by 14:45, cancelled"
     }
 
     /** "+₹1,240" / "−₹310". */

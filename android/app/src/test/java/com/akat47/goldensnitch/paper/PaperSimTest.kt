@@ -196,4 +196,53 @@ class PaperSimTest {
         val withSignal = t.copy(signal = """{"volRatio":2.8,"vwapStatus":"above"}""")
         assertEquals(listOf(withSignal), PaperTrade.listFromJson(PaperTrade.listToJson(listOf(withSignal)).toString()))
     }
+
+    // ── Entry rules 2 (app 1.9) ──
+
+    private fun v2(bull: Boolean = true) = (
+        if (bull) trade(market = true, live = false, entry = 100.0, sl = 99.0, t1 = 101.5, t2 = 102.0, qty = 100)
+        else trade(market = true, live = false, bull = false, entry = 100.0, sl = 101.0, t1 = 98.5, t2 = 98.0, qty = 100)
+    ).copy(rules = PaperSim.RULES)
+
+    @Test
+    fun aWorseFillBuysFewerSharesForTheSameRisk() {
+        val bars = listOf(bar("10:00", 100.25, 100.4, 100.1, 100.3), bar("10:05", 100.3, 100.4, 98.9, 99.0))
+        val once = replay(v2(), bars.take(1), ist("10:06"))
+        assertEquals(80, once.qty)                        // 100 shares x 1.00 planned = 80 x 1.25
+        val r = replay(once, bars, ist("10:11"))          // settling again starts from the planned size
+        assertEquals(80, r.qty)
+        assertEquals("STOP", r.exitReason)
+        assertEquals(-100.0, r.grossPnl, 1e-9)
+        assertEquals(100.0, r.plannedRisk, 1e-9)
+        val short = replay(v2(bull = false), listOf(bar("10:00", 99.75, 99.9, 99.6, 99.7)), ist("10:06"))
+        assertEquals(80, short.qty)
+    }
+
+    @Test
+    fun aBetterFillKeepsThePlannedSize() {
+        val bars = listOf(bar("10:00", 99.5, 99.8, 99.4, 99.7))
+        assertEquals(100, replay(v2(), bars, ist("10:06")).qty)
+        assertEquals(100, PaperSim.fill(v2(), 0L, 100.0).qty)
+    }
+
+    @Test
+    fun fillsPastTheStopOrT2AreSkipped() {
+        for (open in listOf(98.8, 99.0, 102.0, 103.0)) {
+            val r = replay(v2(), listOf(bar("10:00", open, open + 0.1, open - 0.1, open)), ist("10:06"))
+            assertEquals("open $open", PaperState.EXPIRED, r.state)
+            assertEquals("SKIPPED", r.exitReason)
+            assertEquals(0.0, r.netPnl, 0.0)
+        }
+        // a live tick follows the same rule
+        assertEquals("SKIPPED", PaperSim.fill(v2(bull = false), 0L, 97.9).exitReason)
+    }
+
+    @Test
+    fun olderTradesKeepTheirRules() {
+        val old = v2().copy(rules = 1)
+        val r = replay(old, listOf(bar("10:00", 100.25, 100.4, 100.1, 100.3)), ist("10:06"))
+        assertEquals(100, r.qty)
+        val j = old.toJson().apply { remove("rules"); remove("planQty") }   // saved by 1.8
+        assertEquals(old, PaperTrade.fromJson(j))
+    }
 }
