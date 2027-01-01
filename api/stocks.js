@@ -2,6 +2,7 @@
 // Returns: [{ ticker, name }]  (all ~2000+ listed NSE equities)
 
 const https = require('https');
+const { requireAuth } = require('./_auth');
 
 let _cache = null;
 let _cacheTime = 0;
@@ -46,7 +47,7 @@ function parseCsv(csv) {
 }
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (!requireAuth(req, res)) return;
 
   // Return cache if fresh
   if (_cache && Date.now() - _cacheTime < CACHE_TTL) {

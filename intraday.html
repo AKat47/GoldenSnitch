@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script>(function(){var t=localStorage.getItem('gc_theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
 <script>/* auth guard */(function(){var t=localStorage.getItem('gc_auth'),e=+(localStorage.getItem('gc_auth_exp')||0);if(!t||Date.now()>=e){location.replace('/login.html');return;}addEventListener('DOMContentLoaded',function(){var b=document.querySelector('.sb-bottom');if(b){var x=document.createElement('button');x.className='sb-toggle';x.title='Logout';x.textContent='⎋ Logout';x.onclick=function(){localStorage.removeItem('gc_auth');localStorage.removeItem('gc_auth_exp');localStorage.removeItem('gc_auth_user');location.replace('/login.html');};b.appendChild(x);}});})();</script>
+<script src="/auth-fetch.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 :root{
@@ -484,6 +485,8 @@ body.sb-collapsed .main{margin-left:52px!important;}
 </div>
 
 <script>
+// Escape text from APIs / the shared cache before it goes into innerHTML
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 // ── Theme ─────────────────────────────────────────────────
 function applyTheme(t){document.documentElement.setAttribute('data-theme',t);localStorage.setItem('gc_theme',t);document.querySelectorAll('.theme-btn').forEach(b=>b.classList.toggle('active',b.dataset.t===t));}
 document.querySelectorAll('.theme-btn').forEach(b=>b.onclick=()=>applyTheme(b.dataset.t));
@@ -762,10 +765,10 @@ function renderCards(){
     return`<div class="sig-card ${s.signalType==='STRONG'?'buy':''}">
       <div class="sig-card-rank">${medals[i]||''}</div>
       <div style="display:flex;align-items:center;gap:7px;margin-bottom:2px;">
-        <span class="sig-ticker" style="color:${dirCol}">${s.ticker}</span>
+        <span class="sig-ticker" style="color:${dirCol}">${esc(s.ticker)}</span>
         <span class="dir-badge ${isBull?'bull':'bear'}">${isBull?'▲ BULL':'▼ BEAR'}</span>
       </div>
-      <div class="sig-name">${s.name}</div>
+      <div class="sig-name">${esc(s.name)}</div>
       <div class="sig-price">₹${fmt(s.ltp)} <span style="font-size:14px;color:${s.changePct>=0?'var(--green)':'var(--red)'}">${chgSign}${s.changePct}%</span></div>
       <div class="sig-row"><span class="sig-row-label">VWAP</span><span class="sig-row-val" style="color:${s.vwapStatus==='above'?'var(--green)':'var(--red)'}">₹${fmt(s.vwap)} ${s.vwapStatus==='above'?'▲':'▼'}</span></div>
       <div class="sig-row"><span class="sig-row-label">Vol×</span><span class="sig-row-val" style="color:${s.volRatio>=2?'var(--green)':'var(--txt)'}">${s.volRatio}×</span></div>
@@ -827,7 +830,7 @@ function renderTable(){
     const barCol=r.score>=80?'var(--green)':r.score>=70?'var(--gold)':'var(--txt3)';
 
     return`<tr class="${isStrong?'buy-row':''}">
-      <td><span class="sym-cell">${r.ticker}</span><br><span style="font-size:10.5px;color:var(--txt3);font-weight:400;">${(r.name||'').slice(0,20)}</span></td>
+      <td><span class="sym-cell">${esc(r.ticker)}</span><br><span style="font-size:10.5px;color:var(--txt3);font-weight:400;">${esc((r.name||'').slice(0,20))}</span></td>
       <td class="price-cell">₹${fmt(r.ltp)}</td>
       <td class="mono" style="color:${r.changePct>=0?'var(--green)':'var(--red)'}">${chgSign}${r.changePct}%</td>
       <td><span class="dir-badge ${isBull?'bull':'bear'}">${isBull?'▲':'▼'} ${r.direction}</span></td>
@@ -967,7 +970,7 @@ async function testAngel(){
       body:JSON.stringify({symbol:'RELIANCE',angelKey:AO.apiKey,angelClient:AO.clientId})});
     const j=await r.json();
     if(j.source==='angel'){st.innerHTML='<span style="color:var(--green)">✓ Connected — Angel One real-time data active.</span>';updateSrcPill('angel');}
-    else{st.innerHTML='<span style="color:var(--red)">✗ '+(j.angelError||'Auth failed — using Yahoo fallback.')+'</span>';updateSrcPill('error',j.angelError);}
+    else{st.innerHTML='<span style="color:var(--red)">✗ '+esc(j.angelError||'Auth failed — using Yahoo fallback.')+'</span>';updateSrcPill('error',j.angelError);}
   }catch(e){st.innerHTML='<span style="color:var(--red)">✗ Request failed.</span>';}
   btn.textContent='Test Connection';btn.disabled=false;
 }

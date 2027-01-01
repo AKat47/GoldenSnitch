@@ -1,11 +1,17 @@
 // api/notify.js — Twilio WhatsApp notification proxy
-// POST /api/notify  body: { message: '...' }
+// POST /api/notify  body: { message: '...' }   (requires a signed-in session)
 // Env vars: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM, TWILIO_TO
 
 const https = require('https');
+const { requireAuth } = require('./_auth');
+
+// Twilio WhatsApp bodies are capped at 1600 characters; reject longer ones
+// rather than pay for (or fail) oversized messages.
+const MAX_MESSAGE_LENGTH = 1600;
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ ok: false });
+  if (!requireAuth(req, res)) return;
 
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
   const authToken  = process.env.TWILIO_AUTH_TOKEN;
@@ -18,6 +24,8 @@ module.exports = async (req, res) => {
   const body    = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
   const message = body?.message;
   if (!message) return res.status(400).json({ ok: false, error: 'Missing message' });
+  if (typeof message !== 'string' || message.length > MAX_MESSAGE_LENGTH)
+    return res.status(400).json({ ok: false, error: `message must be a string of at most ${MAX_MESSAGE_LENGTH} characters` });
 
   const payload = new URLSearchParams({ From: from, To: to, Body: message }).toString();
   const auth    = Buffer.from(`${accountSid}:${authToken}`).toString('base64');

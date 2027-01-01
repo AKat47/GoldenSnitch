@@ -11,6 +11,7 @@
 // Required env var: MONGODB_URI
 
 const { MongoClient } = require('mongodb');
+const { requireAuth } = require('./_auth');
 
 let _client = null;
 async function getDb() {
@@ -29,10 +30,8 @@ function istDateKey() {
 const ALLOWED_TYPES = { '': 'scan_cache', 'backtest': 'backtest_cache', 'backtest2': 'backtest2_cache' };
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   if (!process.env.MONGODB_URI) {
     return res.status(200).json({ ok: false, error: 'MONGODB_URI not set' });

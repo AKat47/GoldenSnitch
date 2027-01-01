@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script>(function(){var t=localStorage.getItem('gc_theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
 <script>/* auth guard */(function(){var t=localStorage.getItem('gc_auth'),e=+(localStorage.getItem('gc_auth_exp')||0);if(!t||Date.now()>=e){location.replace('/login.html');return;}addEventListener('DOMContentLoaded',function(){var b=document.querySelector('.sb-bottom');if(b){var x=document.createElement('button');x.className='sb-toggle';x.title='Logout';x.textContent='⎋ Logout';x.onclick=function(){localStorage.removeItem('gc_auth');localStorage.removeItem('gc_auth_exp');localStorage.removeItem('gc_auth_user');location.replace('/login.html');};b.appendChild(x);}});})();</script>
+<script src="/auth-fetch.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 :root{
@@ -707,6 +708,8 @@ body.sb-collapsed .main{margin-left:52px!important;}
 </div>
 
 <script>
+// Escape text from APIs / the shared cache before it goes into innerHTML
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 // ── Theme ────────────────────────────────────────
 function setTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
@@ -1039,9 +1042,10 @@ function acSearch(q) {
 }
 
 function hl(text, q) {
+  text = String(text == null ? '' : text);
   var i = text.toUpperCase().indexOf(q.toUpperCase());
-  if(i<0) return text;
-  return text.slice(0,i)+'<mark>'+text.slice(i,i+q.length)+'</mark>'+text.slice(i+q.length);
+  if(i<0) return esc(text);
+  return esc(text.slice(0,i))+'<mark>'+esc(text.slice(i,i+q.length))+'</mark>'+esc(text.slice(i+q.length));
 }
 
 function acRender(results, q) {
@@ -1054,7 +1058,7 @@ function acRender(results, q) {
   }
   drop.innerHTML = results.map(function(r,i){
     return '<div class="ac-item'+(i===_acIdx?' active':'')+'" '
-      +'onmousedown="acPick(\''+r.ticker+'\')" onmouseover="acSetIdx('+i+')">'
+      +'onmousedown="acPick('+esc(JSON.stringify(r.ticker))+')" onmouseover="acSetIdx('+i+')">'
       +'<span class="ac-ticker">'+hl(r.ticker,q)+'</span>'
       +'<span class="ac-name">'+hl(r.name, q)+'</span>'
     +'</div>';
@@ -1256,7 +1260,7 @@ async function analyzeStock(sym) {
   _currentSym = sym;
 
   // Show spinner
-  document.getElementById('main').innerHTML = '<div class="spinner-wrap"><div class="spinner"></div><div class="spin-txt">Fetching data for '+sym+'…</div></div>';
+  document.getElementById('main').innerHTML = '<div class="spinner-wrap"><div class="spinner"></div><div class="spin-txt">Fetching data for '+esc(sym)+'…</div></div>';
 
   try {
     var resp = await fetch('/api/data', {
@@ -1318,10 +1322,10 @@ function renderSignal(sym, name, candles, closes, dates, sma50, sma200, crosses)
       +'<div class="signal-top">'
         +'<div>'
           +'<div class="signal-stock-name">NSE · Equity</div>'
-          +'<div class="signal-ticker">'+sym
+          +'<div class="signal-ticker">'+esc(sym)
             +(isFresh?'<span class="fresh-badge'+(isGolden?'':' death')+'">FRESH '+(isGolden?'GOLDEN':'DEATH')+'</span>':'')
           +'</div>'
-          +'<div class="signal-fullname">'+name+'</div>'
+          +'<div class="signal-fullname">'+esc(name)+'</div>'
           +'<div class="signal-price" style="color:var(--txt)">₹'+fmt(ltp)+'</div>'
         +'</div>'
         +'<div class="signal-badge '+(isGolden?'golden':'death')+'">'
@@ -1533,13 +1537,13 @@ async function startScanAll(forceRefresh) {
           var d = e[1];
           var isFresh = d.daysSince != null && d.daysSince <= 5;
           var pctCol  = d.pctSince != null ? (d.pctSince >= 0 ? 'var(--green)' : 'var(--red)') : 'var(--txt3)';
-          return '<div style="background:var(--bg);padding:12px 16px;display:flex;align-items:center;gap:12px;cursor:pointer;border:1px solid var(--border);border-radius:12px" onclick="analyzeStock(\''+e[0]+'\')">'
+          return '<div style="background:var(--bg);padding:12px 16px;display:flex;align-items:center;gap:12px;cursor:pointer;border:1px solid var(--border);border-radius:12px" onclick="analyzeStock('+esc(JSON.stringify(e[0]))+')">'
             +'<div style="width:38px;height:38px;border-radius:9px;background:var(--gold-dim);display:grid;place-items:center;font-size:18px;flex-shrink:0">⚡</div>'
             +'<div style="flex:1;min-width:0">'
               +'<div style="font-size:14px;font-weight:700;font-family:var(--mono)">'
-                +e[0]+(isFresh?'<span class="fresh-badge" style="margin-left:6px">'+(d.daysSince===0?'TODAY':d.daysSince+'d ago')+'</span>':'')
+                +esc(e[0])+(isFresh?'<span class="fresh-badge" style="margin-left:6px">'+(d.daysSince===0?'TODAY':d.daysSince+'d ago')+'</span>':'')
               +'</div>'
-              +'<div style="font-size:12px;color:var(--txt3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(d.name||e[0])+'</div>'
+              +'<div style="font-size:12px;color:var(--txt3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(d.name||e[0])+'</div>'
             +'</div>'
             +(d.pctSince!=null?'<div style="font-size:15px;font-weight:700;font-family:var(--mono);color:'+pctCol+'">'+(d.pctSince>=0?'+':'')+d.pctSince.toFixed(1)+'%</div>':'')
           +'</div>';
@@ -1556,11 +1560,7 @@ async function startScanAll(forceRefresh) {
       var resp = await fetch('/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbols:     batch,
-          angelKey:    AO.apiKey    || undefined,
-          angelClient: AO.clientId  || undefined
-        })
+        body: JSON.stringify({ symbols: batch })
       });
       var json = await resp.json();
       Object.assign(_scanResults, json.results || {});
@@ -1669,15 +1669,15 @@ function renderScanResults() {
         var sym=entry[0], d=entry[1];
         var isFresh = d.daysSince!=null && d.daysSince<=5;
         var pctCol  = d.pctSince!=null ? (d.pctSince>=0?'var(--green)':'var(--red)') : 'var(--txt3)';
-        return '<div class="result-card" onclick="analyzeStock(\''+sym+'\')">'
+        return '<div class="result-card" onclick="analyzeStock('+esc(JSON.stringify(sym))+')">'
           +'<div class="result-icon '+(d.isGolden?'golden':'death')+'">'
             +(d.isGolden?'✦':'✕')
           +'</div>'
           +'<div class="result-body">'
-            +'<div class="result-ticker">'+sym
+            +'<div class="result-ticker">'+esc(sym)
               +(isFresh?'<span class="fresh-badge'+(d.isGolden?'':' death')+'">'+(d.daysSince===0?'TODAY':d.daysSince+'d ago')+'</span>':'')
             +'</div>'
-            +'<div class="result-name">'+(d.name||sym)+'</div>'
+            +'<div class="result-name">'+esc(d.name||sym)+'</div>'
             +'<div class="result-meta">50D ₹'+fmt(d.cur50)+' · 200D ₹'+fmt(d.cur200)+'</div>'
           +'</div>'
           +'<div class="result-right">'

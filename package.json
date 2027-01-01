@@ -6,6 +6,6 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "mongodb": "^6.8.0"
+    "mongodb": "^7.10.1"
   }
 }

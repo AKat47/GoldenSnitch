@@ -1,7 +1,7 @@
 // Golden-cross scanner, TP/SL backtest (backtest3) and parameter sweep (optimize)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mockHttps, mockRes, freshRequire, yahooChart, goldenCrossCloses } = require('./helpers');
+const { mockHttps, mockRes, freshRequire, yahooChart, goldenCrossCloses, authed } = require('./helpers');
 
 const DAY = 86400;
 const T0 = Date.UTC(2022, 0, 3) / 1000;
@@ -140,20 +140,20 @@ test('backtest3 handler: summary over symbols, failures skipped', async t => {
   });
   const handler = freshRequire('api/backtest3.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: JSON.stringify({ symbols: ['HIT', 'MISS', 'BAD'], tp: 10, sl: 5 }) }, res);
+  await handler(authed({ method: 'POST', body: JSON.stringify({ symbols: ['HIT', 'MISS', 'BAD'], tp: 10, sl: 5 }) }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.deepEqual(res.body.summary, { total: 2, hits: 1, misses: 1, open: 0, hitRate: 50, avgDays: 7.5, avgPnlPct: 2.5 });
 });
 
-test('backtest3 handler clamps tp/sl and answers CORS preflight', async () => {
+test('backtest3 handler clamps tp/sl and answers preflight without wildcard CORS', async () => {
   const handler = freshRequire('api/backtest3.js');
   const pre = mockRes();
   await handler({ method: 'OPTIONS' }, pre);
   assert.equal(pre.statusCode, 200);
-  assert.equal(pre.headers['access-control-allow-origin'], '*');
+  assert.equal(pre.headers['access-control-allow-origin'], undefined);
   const res = mockRes();
-  await handler({ method: 'POST', body: { symbols: [], tp: 999, sl: 0.1 } }, res);
+  await handler(authed({ method: 'POST', body: { symbols: [], tp: 999, sl: 0.1 } }), res);
   assert.equal(res.body.tp, 200);
   assert.equal(res.body.sl, 1);
   assert.equal(res.body.summary.total, 0);
@@ -165,7 +165,7 @@ test('optimize handler sweeps combos across symbols', async t => {
   mockHttps(t, url => url.includes('.NS') && { body: yahooChart(rows) });
   const handler = freshRequire('api/optimize.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: { symbols: ['A', 'B'], tpValues: [5, 50, -1], slValues: [3] } }, res);
+  await handler(authed({ method: 'POST', body: { symbols: ['A', 'B'], tpValues: [5, 50, -1], slValues: [3] } }), res);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.processed, 2);
   assert.deepEqual(res.body.tpValues, [5, 50]);
@@ -182,7 +182,7 @@ test('scan handler analyses each symbol via Yahoo and skips short histories', as
   });
   const handler = freshRequire('api/scan.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: { symbols: ['GOOD', 'SHORT'] } }, res);
+  await handler(authed({ method: 'POST', body: { symbols: ['GOOD', 'SHORT'] } }), res);
   assert.equal(res.body.ok, true);
   assert.deepEqual(Object.keys(res.body.results), ['GOOD']);
   assert.equal(res.body.results.GOOD.name, 'Good Ltd');

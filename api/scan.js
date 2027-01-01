@@ -1,8 +1,9 @@
 // api/scan.js — Batch golden cross scan for a list of symbols
-// POST /api/scan  body: { symbols: ['RELIANCE','TCS',...], angelKey?, angelClient? }
-// Returns each symbol's golden cross status. Uses Angel One if credentials provided, else Yahoo.
+// POST /api/scan  body: { symbols: ['RELIANCE','TCS',...] }   (requires a signed-in session)
+// Returns each symbol's golden cross status, computed from Yahoo Finance daily closes.
 
 const https = require('https');
+const { requireAuth } = require('./_auth');
 
 function httpsGet(url) {
   return new Promise((resolve, reject) => {
@@ -93,34 +94,21 @@ async function fetchClosesYahoo(sym) {
            name: result.meta?.longName || result.meta?.shortName || sym };
 }
 
-// Delegate to /api/data for Angel One support (reuses its auth + fallback logic)
-async function fetchCloses(sym, angelKey, angelClient) {
-  // If Angel credentials provided, call our own /api/data endpoint
-  if (angelKey && angelClient) {
-    try {
-      const qs  = `?symbol=${encodeURIComponent(sym)}&angelKey=${encodeURIComponent(angelKey)}&angelClient=${encodeURIComponent(angelClient)}`;
-      const url = `http://localhost:3000/api/data${qs}`; // will use same serverless runtime
-      const json = await httpsGet(url);
-      if (json?.ok && json.candles?.length > 200) {
-        const closes = json.candles.map(c => c.close);
-        const dates  = json.candles.map(c => c.date);
-        return { closes, dates, name: json.name || sym };
-      }
-    } catch(e) { /* fall through to Yahoo */ }
-  }
+// The golden cross batch scan uses Yahoo Finance daily candles only.
+// (An earlier Angel One path called http://localhost:3000/api/data with the
+// Angel credentials in the query string; it could never connect on Vercel and
+// always fell back to Yahoo, so it was removed rather than leak credentials
+// into URLs and logs. angelKey/angelClient in the request body are ignored.)
+async function fetchCloses(sym) {
   return fetchClosesYahoo(sym);
 }
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   const body       = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
   const symbols    = (body?.symbols     || []).slice(0, 100);
-  const angelKey   = (body?.angelKey    || '').trim();
-  const angelClient= (body?.angelClient || '').trim();
 
   // Fetch in batches of 10 (parallel)
   const results = {};
@@ -129,7 +117,7 @@ module.exports = async (req, res) => {
     const batch = symbols.slice(i, i + batchSize);
     await Promise.all(batch.map(async sym => {
       try {
-        const data = await fetchCloses(sym, angelKey, angelClient);
+        const data = await fetchCloses(sym);
         if (!data || data.closes.length < 201) return;
         const analysis = analyseSymbol(data.closes, data.dates);
         if (analysis) results[sym] = { ...analysis, name: data.name };

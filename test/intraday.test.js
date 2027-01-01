@@ -2,7 +2,7 @@
 // (intraday-scan) and universe filter (intraday-universe)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mockHttps, mockRes, freshRequire, yahooChart } = require('./helpers');
+const { mockHttps, mockRes, freshRequire, yahooChart, authed } = require('./helpers');
 
 const bt = freshRequire('api/intraday-backtest.js');
 const scan = freshRequire('api/intraday-scan.js');
@@ -147,7 +147,7 @@ test('simulateDay: open trade keeps its stop-loss after the entry window closes'
 test('intraday-backtest handler: empty request returns zero stats', async () => {
   const handler = freshRequire('api/intraday-backtest.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: { symbols: [], gapDown: -2, gapUp: 3 } }, res);
+  await handler(authed({ method: 'POST', body: { symbols: [], gapDown: -2, gapUp: 3 } }), res);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.stats.total, 0);
   assert.equal(res.body.dataSource, 'yahoo');
@@ -157,7 +157,7 @@ test('intraday-backtest handler: empty request returns zero stats', async () => 
 test('intraday-backtest handler defaults gapDown/gapUp to -2/3', async () => {
   const handler = freshRequire('api/intraday-backtest.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: { symbols: [] } }, res);
+  await handler(authed({ method: 'POST', body: { symbols: [] } }), res);
   assert.equal(res.body.cfg.gapDown, -2);
   assert.equal(res.body.cfg.gapUp, 3);
 });
@@ -165,7 +165,7 @@ test('intraday-backtest handler defaults gapDown/gapUp to -2/3', async () => {
 test('intraday-backtest handler keeps explicit gap values, including 0', async () => {
   const handler = freshRequire('api/intraday-backtest.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: { symbols: [], gapDown: '0', gapUp: -1.5 } }, res);
+  await handler(authed({ method: 'POST', body: { symbols: [], gapDown: '0', gapUp: -1.5 } }), res);
   assert.equal(res.body.cfg.gapDown, 0);
   assert.equal(res.body.cfg.gapUp, -1.5);
 });
@@ -232,7 +232,7 @@ test('intraday-universe handler applies price, turnover and ATR% filters', async
   });
   const handler = freshRequire('api/intraday-universe.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: { symbols: ['GOOD', 'PENNY', 'THIN', 'CALM'] } }, res);
+  await handler(authed({ method: 'POST', body: { symbols: ['GOOD', 'PENNY', 'THIN', 'CALM'] } }), res);
   assert.equal(res.body.ok, true);
   assert.deepEqual(res.body.universe, [{
     ticker: 'GOOD', name: 'Co', prevClose: 500, atrPct: 4, atrAbs: 20, avgTurnoverCr: 50, avgDailyVol: 1e6,

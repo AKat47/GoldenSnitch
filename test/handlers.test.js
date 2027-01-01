@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
-const { mockHttps, mockRes, installFakeMongo, freshRequire, yahooChart } = require('./helpers');
+const { mockHttps, mockRes, installFakeMongo, freshRequire, yahooChart, authed } = require('./helpers');
 
 const mongo = installFakeMongo();
 
@@ -90,13 +90,15 @@ test('login handler: unknown user and wrong password give the same error', async
   assert.deepEqual(b.body, a.body);
 });
 
-test('login handler: database errors are reported, not thrown', async t => {
+test('login handler: database errors are reported generically, not thrown', async t => {
+  t.mock.method(console, 'error', () => {});
   withEnv(t, { AUTH_SECRET: 'test-secret', MONGODB_URI: 'mongodb://fake' });
   mongo.collections.users = { findOne: async () => { throw new Error('db down'); } };
   const handler = freshRequire('api/login.js');
   const res = mockRes();
   await handler({ method: 'POST', body: { username: 'a', password: 'b' } }, res);
-  assert.deepEqual(res.body, { ok: false, error: 'Login failed: db down' });
+  assert.deepEqual(res.body, { ok: false, error: 'Login failed — please try again later' });
+  assert.ok(!JSON.stringify(res.body).includes('db down'), 'driver error details are not leaked');
 });
 
 // ── cache ─────────────────────────────────────────────────
@@ -115,17 +117,17 @@ function fakeCacheCol(name) {
 test('cache handler: guards for env, type and method', async t => {
   withEnv(t, { MONGODB_URI: undefined });
   let handler = freshRequire('api/cache.js');
-  let res = mockRes(); await handler({ method: 'GET', query: {} }, res);
+  let res = mockRes(); await handler(authed({ method: 'GET', query: {} }), res);
   assert.deepEqual(res.body, { ok: false, error: 'MONGODB_URI not set' });
 
   process.env.MONGODB_URI = 'mongodb://fake';
   handler = freshRequire('api/cache.js');
-  res = mockRes(); await handler({ method: 'GET', query: { type: 'bogus' } }, res);
+  res = mockRes(); await handler(authed({ method: 'GET', query: { type: 'bogus' } }), res);
   assert.equal(res.statusCode, 400);
   fakeCacheCol('scan_cache');
-  res = mockRes(); await handler({ method: 'DELETE', query: {} }, res);
+  res = mockRes(); await handler(authed({ method: 'DELETE', query: {} }), res);
   assert.equal(res.statusCode, 405);
-  res = mockRes(); await handler({ method: 'POST', query: {}, body: {} }, res);
+  res = mockRes(); await handler(authed({ method: 'POST', query: {}, body: {} }), res);
   assert.equal(res.statusCode, 400);
 });
 
@@ -136,16 +138,16 @@ test('cache handler: POST saves under the IST date, GET returns it', async t => 
   const handler = freshRequire('api/cache.js');
 
   let res = mockRes();
-  await handler({ method: 'GET', query: { type: 'BackTest' } }, res);
+  await handler(authed({ method: 'GET', query: { type: 'BackTest' } }), res);
   assert.deepEqual(res.body, { ok: true, cached: false });
 
   res = mockRes();
-  await handler({ method: 'POST', query: { type: 'backtest' }, body: JSON.stringify({ results: { A: 1, B: 2 } }) }, res);
+  await handler(authed({ method: 'POST', query: { type: 'backtest' }, body: JSON.stringify({ results: { A: 1, B: 2 } }) }), res);
   assert.deepEqual(res.body, { ok: true, saved: true, date: '2026-06-13', count: 2 });
   assert.ok(col.docs['2026-06-13']);
 
   res = mockRes();
-  await handler({ method: 'GET', query: { type: 'backtest' } }, res);
+  await handler(authed({ method: 'GET', query: { type: 'backtest' } }), res);
   assert.equal(res.body.cached, true);
   assert.deepEqual(res.body.results, { A: 1, B: 2 });
   assert.equal(res.body.count, 2);
@@ -157,12 +159,12 @@ const TWILIO_ENV = { TWILIO_ACCOUNT_SID: 'ACtest', TWILIO_AUTH_TOKEN: 'test-toke
 test('notify handler: guards', async t => {
   withEnv(t, { TWILIO_ACCOUNT_SID: undefined });
   const handler = freshRequire('api/notify.js');
-  let res = mockRes(); await handler({ method: 'GET' }, res);
+  let res = mockRes(); await handler(authed({ method: 'GET' }), res);
   assert.equal(res.statusCode, 405);
-  res = mockRes(); await handler({ method: 'POST', body: { message: 'hi' } }, res);
+  res = mockRes(); await handler(authed({ method: 'POST', body: { message: 'hi' } }), res);
   assert.deepEqual(res.body, { ok: false, error: 'Twilio env vars not set' });
   Object.assign(process.env, TWILIO_ENV);
-  res = mockRes(); await handler({ method: 'POST', body: {} }, res);
+  res = mockRes(); await handler(authed({ method: 'POST', body: {} }), res);
   assert.equal(res.statusCode, 400);
 });
 
@@ -171,7 +173,7 @@ test('notify handler: posts a form-encoded message to Twilio (mocked)', async t 
   const calls = mockHttps(t, url => url.startsWith('https://api.twilio.com/') && { status: 201, body: { sid: 'SM123' } });
   const handler = freshRequire('api/notify.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: JSON.stringify({ message: 'Golden cross: INFY' }) }, res);
+  await handler(authed({ method: 'POST', body: JSON.stringify({ message: 'Golden cross: INFY' }) }), res);
   assert.deepEqual(res.body, { ok: true, sid: 'SM123' });
   assert.equal(calls[0].url, 'https://api.twilio.com/2010-04-01/Accounts/ACtest/Messages.json');
   assert.equal(calls[0].opts.headers.Authorization, 'Basic ' + Buffer.from('ACtest:test-token').toString('base64'));
@@ -185,7 +187,7 @@ test('notify handler: surfaces Twilio errors', async t => {
   mockHttps(t, () => ({ status: 400, body: { message: 'bad number' } }));
   const handler = freshRequire('api/notify.js');
   const res = mockRes();
-  await handler({ method: 'POST', body: { message: 'x' } }, res);
+  await handler(authed({ method: 'POST', body: { message: 'x' } }), res);
   assert.deepEqual(res.body, { ok: false, error: 'bad number' });
 });
 
@@ -204,17 +206,17 @@ test('stocks handler: fetches NSE list, caches it, rejects short lists', async t
   let body = 'header\n' + rows;
   const calls = mockHttps(t, url => url.includes('archives.nseindia.com') && { body });
   const handler = freshRequire('api/stocks.js');
-  let res = mockRes(); await handler({ method: 'GET' }, res);
+  let res = mockRes(); await handler(authed({ method: 'GET' }), res);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.stocks.length, 150);
   assert.equal(res.body.cached, false);
-  res = mockRes(); await handler({ method: 'GET' }, res);
+  res = mockRes(); await handler(authed({ method: 'GET' }), res);
   assert.equal(res.body.cached, true);
   assert.equal(calls.length, 1);
 
   body = 'header\nA,B,EQ';
   const fresh = freshRequire('api/stocks.js');
-  res = mockRes(); await fresh({ method: 'GET' }, res);
+  res = mockRes(); await fresh(authed({ method: 'GET' }), res);
   assert.equal(res.body.ok, false);
   assert.match(res.body.error, /too short/);
 });
@@ -232,7 +234,7 @@ const yahooDaily = () => {
 test('data handler: requires a symbol', async () => {
   const handler = freshRequire('api/data.js');
   const res = mockRes();
-  await handler({ method: 'GET', query: {} }, res);
+  await handler(authed({ method: 'GET', query: {} }), res);
   assert.equal(res.statusCode, 400);
 });
 
@@ -240,7 +242,7 @@ test('data handler: GET serves Yahoo candles', async t => {
   const calls = mockHttps(t, url => url.includes('INFY.NS') && { body: yahooDaily() });
   const handler = freshRequire('api/data.js');
   const res = mockRes();
-  await handler({ method: 'GET', query: { symbol: ' infy ' } }, res);
+  await handler(authed({ method: 'GET', query: { symbol: ' infy ' } }), res);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.symbol, 'INFY');
   assert.equal(res.body.source, 'yahoo');
@@ -254,7 +256,7 @@ test('data handler: Angel failure falls back to Yahoo and surfaces the error', a
   mockHttps(t, url => url.includes('query1.finance.yahoo.com') && { body: yahooDaily() });
   const handler = freshRequire('api/data.js');
   const res = mockRes();
-  await handler({ method: 'POST', query: {}, body: { symbol: 'INFY', angelKey: 'k', angelClient: 'c' } }, res);
+  await handler(authed({ method: 'POST', query: {}, body: { symbol: 'INFY', angelKey: 'k', angelClient: 'c' } }), res);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.source, 'yahoo');
   assert.match(res.body.angelError, /ANGEL_PASSWORD/);
@@ -264,6 +266,6 @@ test('data handler: reports when Yahoo has no data', async t => {
   mockHttps(t, () => ({ body: { chart: { result: null } } }));
   const handler = freshRequire('api/data.js');
   const res = mockRes();
-  await handler({ method: 'GET', query: { symbol: 'NOPE' } }, res);
+  await handler(authed({ method: 'GET', query: { symbol: 'NOPE' } }), res);
   assert.deepEqual(res.body, { ok: false, error: 'Symbol not found on Yahoo Finance' });
 });
