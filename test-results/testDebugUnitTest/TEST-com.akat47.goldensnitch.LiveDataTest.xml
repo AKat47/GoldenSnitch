@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.LiveDataTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2027-01-01T18:28:46" hostname="runnervmtxfie" time="11.995">
+  <properties/>
+  <testcase name="livePipelineReport" classname="com.akat47.goldensnitch.LiveDataTest" time="11.995"/>
+  <system-out><![CDATA[Live run 2027-01-01 23:58 IST · market CLOSED
+NSE EQUITY_L.csv: 2473 EQ stocks (first: StockRef(ticker=20MICRONS, name=20 Microns Limited))
+Bundled list: 459 tickers, 2 not on NSE: TAJGVK TCIEXP
+Angel scrip master: 36 MB · NSE -EQ symbols 2868 · RELIANCE token 2885
+NIFTY 5m: 76 bars · change +0.27%
+RELIANCE (Reliance Industries Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 1.94% ₹1847.7Cr · cross death nulld · signal -
+TCS (Tata Consultancy Services Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.73% ₹804.8Cr · cross golden 28d · signal -
+HDFCBANK (HDFC Bank Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 1.98% ₹1933.0Cr · cross golden 18d · signal -
+INFY (Infosys Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.65% ₹1090.5Cr · cross golden 8d · signal -
+ICICIBANK (ICICI Bank Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 1.92% ₹1665.9Cr · cross golden nulld · signal -
+SBIN (State Bank of India): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.13% ₹1044.7Cr · cross golden 17d · signal -
+TMPV (Tata Motors Passenger Vehicles Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.78% ₹236.5Cr · cross death nulld · signal -
+BHARTIARTL (Bharti Airtel Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.05% ₹1127.8Cr · cross golden 45d · signal -
+ITC (ITC Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.02% ₹399.1Cr · cross golden 8d · signal -
+LT (Larsen & Toubro Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 1.74% ₹675.9Cr · cross golden 17d · signal -
+AXISBANK (Axis Bank Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 1.9% ₹742.3Cr · cross golden 28d · signal -
+KOTAKBANK (Kotak Mahindra Bank Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.19% ₹701.1Cr · cross golden 101d · signal -
+BAJFINANCE (Bajaj Finance Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.58% ₹654.1Cr · cross golden nulld · signal -
+MARUTI (Maruti Suzuki India Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.33% ₹426.9Cr · cross death nulld · signal -
+SUNPHARMA (Sun Pharmaceutical Industries Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.27% ₹586.2Cr · cross golden 16d · signal -
+TITAN (Titan Company Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.28% ₹447.0Cr · cross golden nulld · signal -
+ADANIENT (Adani Enterprises Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.9% ₹1259.3Cr · cross death 23d · signal -
+ADANIPORTS (Adani Ports and Special Economic Zone Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.1% ₹376.5Cr · cross golden nulld · signal -
+WIPRO (Wipro Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.56% ₹161.8Cr · cross golden 17d · signal -
+HCLTECH (HCL Technologies Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.89% ₹458.8Cr · cross golden 49d · signal -
+TECHM (Tech Mahindra Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.83% ₹509.0Cr · cross golden nulld · signal -
+NTPC (NTPC Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.08% ₹277.6Cr · cross death nulld · signal -
+ONGC (Oil and Natural Gas Corporation Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 1.68% ₹181.3Cr · cross death nulld · signal -
+COALINDIA (Coal India Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 1.63% ₹244.9Cr · cross death nulld · signal -
+TATASTEEL (Tata Steel Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.22% ₹333.8Cr · cross death nulld · signal -
+JSWSTEEL (JSW Steel Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.0% ₹164.1Cr · cross golden nulld · signal -
+HINDALCO (Hindalco Industries Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.33% ₹464.5Cr · cross death 71d · signal -
+BEL (Bharat Electronics Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.39% ₹492.2Cr · cross death nulld · signal -
+HAL (Hindustan Aeronautics Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.93% ₹535.3Cr · cross golden nulld · signal -
+IRCTC (Indian Railway Catering & Tourism Corporation Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 1.89% ₹32.4Cr · cross death nulld · signal -
+DLF (DLF Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.17% ₹172.7Cr · cross golden nulld · signal -
+TRENT (Trent Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.53% ₹446.6Cr · cross golden 95d · signal -
+TATAPOWER (The Tata Power Company Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.02% ₹136.0Cr · cross death nulld · signal -
+VEDL (Vedanta Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.82% ₹216.0Cr · cross death nulld · signal -
+BANKBARODA (Bank of Baroda Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.77% ₹296.4Cr · cross golden 15d · signal -
+PNB (Punjab National Bank): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.93% ₹323.9Cr · cross golden 99d · signal -
+M&M (Mahindra & Mahindra Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.32% ₹546.8Cr · cross golden 15d · signal -
+BAJAJ-AUTO (Bajaj Auto Limited): daily 285 · 5m 151 (today 76, forming 0) · universe ✓ ATR 2.24% ₹377.1Cr · cross golden 10d · signal -
+Summary: 38/38 fetched · 38 in universe · 25 golden · 0 signals
+Official open LALITHAA 2027-01-01: Yahoo daily O 275.95001220703125 H 281.0 L 274.29998779296875 C 278.6499938964844 · 5m first open 276.0 · 5m opening-range high 279.04998779296875
+Official open RELIANCE 2027-01-01: Yahoo daily O 1225.0 H 1230.699951171875 L 1217.0999755859375 C 1230.699951171875 · 5m first open 1222.9000244140625 · 5m opening-range high 1226.0
+Official open HDFCBANK 2027-01-01: Yahoo daily O 844.0 H 846.3499755859375 L 837.9000244140625 C 842.5 · 5m first open 843.0499877929688 · 5m opening-range high 843.3499755859375
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

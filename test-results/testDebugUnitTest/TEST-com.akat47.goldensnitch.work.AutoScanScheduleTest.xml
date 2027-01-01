@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.work.AutoScanScheduleTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2027-01-01T18:29:27" hostname="runnervmtxfie" time="0.179">
+  <properties/>
+  <testcase name="goldenIsStaleOnlyAfterANewSessionCloses" classname="com.akat47.goldensnitch.work.AutoScanScheduleTest" time="0.013"/>
+  <testcase name="scanRequestsAreConflated" classname="com.akat47.goldensnitch.work.AutoScanScheduleTest" time="0.162"/>
+  <testcase name="liveStatusKnowsItsSource" classname="com.akat47.goldensnitch.work.AutoScanScheduleTest" time="0.004"/>
+  <testcase name="goldenSlotIsTheLatestWeekday4pm" classname="com.akat47.goldensnitch.work.AutoScanScheduleTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

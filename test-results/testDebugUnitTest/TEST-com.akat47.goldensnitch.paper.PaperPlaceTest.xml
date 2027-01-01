@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.paper.PaperPlaceTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2027-01-01T18:29:27" hostname="runnervmtxfie" time="0.013">
+  <properties/>
+  <testcase name="capFieldsSurviveSavingAndOldTradesLoad" classname="com.akat47.goldensnitch.paper.PaperPlaceTest" time="0.011"/>
+  <testcase name="theSixthTradeIsRecordedButNotOpened" classname="com.akat47.goldensnitch.paper.PaperPlaceTest" time="0.0"/>
+  <testcase name="aDearerFillStaysInsideTheCap" classname="com.akat47.goldensnitch.paper.PaperPlaceTest" time="0.001"/>
+  <testcase name="strongAlertsAreNotTraded" classname="com.akat47.goldensnitch.paper.PaperPlaceTest" time="0.0"/>
+  <testcase name="anOrderThatLessThanHalfFitsIsSkipped" classname="com.akat47.goldensnitch.paper.PaperPlaceTest" time="0.0"/>
+  <testcase name="bookingHalfAtT1OrClosingFreesCapital" classname="com.akat47.goldensnitch.paper.PaperPlaceTest" time="0.0"/>
+  <testcase name="ordersShareTheExposureCap" classname="com.akat47.goldensnitch.paper.PaperPlaceTest" time="0.0"/>
+  <testcase name="oneTradePerStockPerDay" classname="com.akat47.goldensnitch.paper.PaperPlaceTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

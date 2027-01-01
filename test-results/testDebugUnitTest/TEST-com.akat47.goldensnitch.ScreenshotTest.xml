@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.akat47.goldensnitch.ScreenshotTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2027-01-01T18:28:59" hostname="runnervmtxfie" time="26.943">
+  <properties/>
+  <testcase name="detailLower" classname="com.akat47.goldensnitch.ScreenshotTest" time="13.509"/>
+  <testcase name="intradayDark" classname="com.akat47.goldensnitch.ScreenshotTest" time="1.512"/>
+  <testcase name="intradayLive" classname="com.akat47.goldensnitch.ScreenshotTest" time="1.039"/>
+  <testcase name="settingsAutoScan" classname="com.akat47.goldensnitch.ScreenshotTest" time="1.004"/>
+  <testcase name="alerts" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.589"/>
+  <testcase name="detail" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.574"/>
+  <testcase name="golden" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.614"/>
+  <testcase name="intradayAutoScan" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.55"/>
+  <testcase name="scanning" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.64"/>
+  <testcase name="paperDetailOpen" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.423"/>
+  <testcase name="nearingDetail" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.445"/>
+  <testcase name="detailExpired" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.419"/>
+  <testcase name="paperDetailWaiting" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.347"/>
+  <testcase name="intradayEmpty" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.468"/>
+  <testcase name="paper" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.739"/>
+  <testcase name="intradayNextMorning" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.686"/>
+  <testcase name="settingsLive" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.454"/>
+  <testcase name="intraday" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.484"/>
+  <testcase name="settingsAngelForm" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.371"/>
+  <testcase name="settings" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.378"/>
+  <testcase name="nearing" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.557"/>
+  <testcase name="intradayAfterCutoff" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.613"/>
+  <testcase name="paperDetailOpenLower" classname="com.akat47.goldensnitch.ScreenshotTest" time="0.518"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
