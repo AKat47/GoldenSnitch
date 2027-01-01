@@ -190,6 +190,21 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(12.dp))
+                            Text("Capital limit", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Most stock held at once across all paper trades. Cash needed is about a fifth of this at 5× intraday margin, " +
+                                    "more for stocks with less. A trade that doesn't fit is made smaller, or skipped if less than half fits",
+                                style = MaterialTheme.typography.bodySmall, color = LocalGs.current.muted,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(200_000, 300_000, 500_000, 0).forEach { m ->
+                                    GsFilterChip(settings.paperMaxExposure == m, if (m == 0) "No limit" else "₹${m / 100_000}L") {
+                                        onChange { it.copy(paperMaxExposure = m) }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

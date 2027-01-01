@@ -59,11 +59,13 @@ object PaperExport {
                 put("Times are epoch milliseconds; candle t is epoch seconds (bar start). Prices in INR.")
                 put("Paper rules v${PaperSim.VERSION}: only candles starting after the alert count (1-minute candles). STRONG alert = stop order at entry until 14:45 (app 1.8 and older only); BUY/SELL NOW = Angel One live tick if liveFill, else next candle's open. Half at T1, then stop to the fill; rest at T2, stop or 15:15 square-off. Same-candle stop+target counts as stop.")
                 put("Trades with rules = 2 (app 1.9+): only BUY/SELL NOW alerts trade; no buys with RSI above ${Intraday.MAX_BUY_RSI}; fills past the stop or T2 are SKIPPED; qty is cut at the fill so the loss at the stop stays at plannedRisk (planQty is the size before that); MAX_OPEN = left out because maxOpenTrades were open.")
+                put("From app 1.10, maxExposure caps the stock value of all open and waiting trades together (0 = no cap; cash needed is about a fifth at 5x intraday margin). An order is cut to the room left (sizedQty = shares before the cut, maxValue = rupees reserved); MAX_EXPOSURE = left out because less than half of it fit.")
                 put("netPnl is after approximate Angel One intraday charges.")
             })
             put("settings", JSONObject().apply {
                 put("paperRisk", settings.paperRisk)
                 put("maxOpenTrades", settings.paperMaxOpen)
+                put("maxExposure", settings.paperMaxExposure)
                 put("maxPositionValue", PaperTrade.MAX_POSITION_VALUE)
                 put("liveMode", settings.liveMode)
                 put("alertStrong", settings.alertStrong)

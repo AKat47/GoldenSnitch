@@ -164,6 +164,7 @@ fun PaperDetailContent(
                     when (t.exitReason) {
                         "SKIPPED" -> "By the first price after the alert, it had already passed the stop or T2, so the trade was skipped."
                         "MAX_OPEN" -> "The most trades you allow at once were already open. You can change the limit in Settings."
+                        "MAX_EXPOSURE" -> "Your other open trades had used most of the capital limit, and less than half of this trade would have fit. You can change the limit in Settings."
                         else -> "The price never reached ${Fmt.price(t.entry)}, so no shares were bought and nothing was lost."
                     },
                     style = MaterialTheme.typography.bodySmall, color = gs.muted,

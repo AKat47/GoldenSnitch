@@ -39,6 +39,7 @@ object PaperTrader {
         store.updatePaper { list ->
             place(
                 list, sent, scan.atMs, settings.paperRisk.toDouble(), settings.paperMaxOpen,
+                maxExposure = settings.paperMaxExposure.toDouble(),
                 // With Angel One streaming, the tick at this moment is a real fill price.
                 livePrice = { LiveHub.livePrice(it, maxAgeMs = 30_000L)?.first },
                 snapshot = { s ->
@@ -62,31 +63,46 @@ object PaperTrader {
      * 0.56R a trade in the 17-31 Dec 2026 paper results. With [maxOpen] trades
      * already open, the order is recorded as cancelled (MAX_OPEN), so the export
      * shows what the limit left out.
+     *
+     * [maxExposure] caps the stock value of all open and waiting trades together
+     * (0 = no cap). An order that doesn't fit is cut to what's left, or recorded
+     * as cancelled (MAX_EXPOSURE) when less than half of it fits.
      */
     fun place(
         list: List<PaperTrade>, sent: List<Pair<IntradaySignal, Boolean>>, atMs: Long,
-        risk: Double, maxOpen: Int,
+        risk: Double, maxOpen: Int, maxExposure: Double = 0.0,
         livePrice: (String) -> Double? = { null }, snapshot: (IntradaySignal) -> String? = { null },
     ): List<PaperTrade> {
         val date = Ist.dateStr(atMs)
         val byId = LinkedHashMap<String, PaperTrade>().apply { list.forEach { put(it.id, it) } }
         for ((s, trigger) in sent) {
             if (!trigger) continue
-            val qty = PaperTrade.sizeFor(s.entry, s.sl, risk)
-            if (qty <= 0 || !(s.ltp > 0)) continue
+            val sized = PaperTrade.sizeFor(s.entry, s.sl, risk)
+            if (sized <= 0 || !(s.ltp > 0)) continue
             val id = "$date:${s.ticker}"
             val existing = byId[id]
             if (existing != null && existing.state != PaperState.PENDING) continue
-            val open = byId.values.count { it.date == date && it.active && it.id != id }
-            val full = maxOpen > 0 && open >= maxOpen
+            val others = byId.values.filter { it.date == date && it.active && it.id != id }
+            val full = maxOpen > 0 && others.size >= maxOpen
             val tick = if (full) null else livePrice(s.ticker)
+            val price = tick ?: s.ltp
+            val capped = maxExposure > 0
+            val cost = maxOf(s.entry, price)   // reserve for the dearer of the plan and the price now
+            val fits = if (capped) PaperTrade.fitToRoom(sized, cost, maxExposure - others.sumOf { it.exposure }) else sized
+            val rejected = when {
+                full -> "MAX_OPEN"
+                fits == 0 -> "MAX_EXPOSURE"
+                else -> null
+            }
+            val qty = if (rejected == null) fits else sized
             byId[id] = PaperTrade(
                 id = id, date = date, ticker = s.ticker, name = s.name, bull = s.isBull, qty = qty,
-                placedMs = atMs, market = true, placedPrice = tick ?: s.ltp,
+                placedMs = atMs, market = true, placedPrice = price,
                 liveFill = tick != null, sim = PaperSim.VERSION, rules = PaperSim.RULES,
                 entry = s.entry, sl = s.sl, t1 = s.t1, t2 = s.t2, score = s.score,
-                state = if (full) PaperState.EXPIRED else PaperState.PENDING,
-                exitMs = if (full) atMs else null, exitReason = if (full) "MAX_OPEN" else null,
+                state = if (rejected != null) PaperState.EXPIRED else PaperState.PENDING,
+                exitMs = if (rejected != null) atMs else null, exitReason = rejected,
+                sizedQty = sized, maxValue = if (capped && rejected == null) qty * cost else null,
                 signal = snapshot(s),
             )
         }
@@ -209,6 +225,7 @@ object PaperTrader {
     fun cancelReason(t: PaperTrade): String = when (t.exitReason) {
         "SKIPPED" -> "price already past the stop or T2, skipped"
         "MAX_OPEN" -> "too many trades open, not traded"
+        "MAX_EXPOSURE" -> "capital limit reached, not traded"
         else -> "not filled by 14:45, cancelled"
     }
 

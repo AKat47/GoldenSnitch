@@ -49,4 +49,58 @@ class PaperPlaceTest {
         val closed = l.map { it.copy(state = PaperState.CLOSED, fillPrice = 500.0, exitPrice = 497.0) }
         assertEquals(closed, place(closed, "A"))
     }
+
+    // Each test order is 333 shares x 500 = 1,66,500.
+    private fun capped(list: List<PaperTrade>, cap: Double, vararg tk: String) =
+        PaperTrader.place(list, tk.map { sig(it) to true }, now, 1000.0, 5, cap)
+
+    @Test
+    fun ordersShareTheExposureCap() {
+        val l = capped(emptyList(), 300_000.0, "A", "B", "C")
+        assertEquals(listOf(333, 267), l.filter { it.active }.map { it.planQty })   // B is cut to the 1,33,500 left
+        assertEquals(333, l[1].sizedQty)
+        assertEquals(801.0, l[1].plannedRisk, 1e-6)
+        assertEquals("MAX_EXPOSURE", l[2].exitReason)
+        assertEquals(0.0, l[2].exposure, 0.0)
+        assertTrue(l.sumOf { it.exposure } <= 300_000.0)
+    }
+
+    @Test
+    fun anOrderThatLessThanHalfFitsIsSkipped() {
+        assertEquals("MAX_EXPOSURE", capped(emptyList(), 83_000.0, "A").single().exitReason)   // 166 of 333
+        assertEquals(167, capped(emptyList(), 83_500.0, "A").single().planQty)
+        assertEquals(333, capped(emptyList(), 0.0, "A").single().planQty)                      // no cap
+    }
+
+    @Test
+    fun bookingHalfAtT1OrClosingFreesCapital() {
+        val a = capped(emptyList(), 200_000.0, "A").single()
+        val open = PaperSim.fill(a, now, 500.0)
+        assertEquals("MAX_EXPOSURE", capped(listOf(open), 200_000.0, "B").last().exitReason)
+        val half = open.copy(t1Price = 504.5)
+        assertEquals(83_500.0, half.exposure, 1e-6)
+        assertEquals(233, capped(listOf(half), 200_000.0, "B").last().planQty)
+        val closed = open.copy(state = PaperState.CLOSED, exitPrice = 506.0)
+        assertEquals(333, capped(listOf(closed), 200_000.0, "B").last().planQty)
+    }
+
+    @Test
+    fun aDearerFillStaysInsideTheCap() {
+        val t = capped(emptyList(), 150_000.0, "A").single()
+        assertEquals(300, t.planQty)
+        val short = t.copy(bull = false, sl = 503.0, t1 = 495.5, t2 = 494.0)
+        val filled = PaperSim.fill(short, now, 502.0)
+        assertEquals(298, filled.qty)
+        assertTrue(filled.exposure <= 150_000.0)
+    }
+
+    @Test
+    fun capFieldsSurviveSavingAndOldTradesLoad() {
+        val t = capped(emptyList(), 300_000.0, "A", "B")[1]
+        assertEquals(t, PaperTrade.fromJson(t.toJson()))
+        val old = t.toJson().apply { remove("sizedQty"); remove("maxValue") }
+        val loaded = PaperTrade.fromJson(old)
+        assertEquals(t.planQty, loaded.sizedQty)
+        assertEquals(null, loaded.maxValue)
+    }
 }

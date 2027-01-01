@@ -36,7 +36,7 @@ data class PaperTrade(
     val t1Price: Double? = null,
     val exitMs: Long? = null,       // the rest (or all) closed / order expired
     val exitPrice: Double? = null,
-    val exitReason: String? = null, // STOP, BREAKEVEN, T2, SQUARE_OFF, EXPIRED, SKIPPED, MAX_OPEN
+    val exitReason: String? = null, // STOP, BREAKEVEN, T2, SQUARE_OFF, EXPIRED, SKIPPED, MAX_OPEN, MAX_EXPOSURE
     val lastPrice: Double? = null,  // latest candle close, for open P&L
     val lastMs: Long? = null,
     /** The alert's signal as JSON (score factors, levels, NIFTY change) when it was placed; for analysis. */
@@ -49,6 +49,10 @@ data class PaperTrade(
     val rules: Int = 1,
     /** Shares sized from the plan. [qty] can be lower once the order fills (see [PaperSim.fill]). */
     val planQty: Int = qty,
+    /** Shares the risk setting asked for, before the total-exposure cap; above [planQty] when the cap shrank the order. */
+    val sizedQty: Int = planQty,
+    /** Stock value this order may use, reserved from the total-exposure cap; null = placed with no cap. */
+    val maxValue: Double? = null,
 ) {
     val side: String get() = if (bull) "BUY" else "SELL"
     val active: Boolean get() = state == PaperState.PENDING || state == PaperState.OPEN
@@ -60,6 +64,13 @@ data class PaperTrade(
     val openQty: Int get() = when (state) {
         PaperState.OPEN -> if (t1Price != null) secondLot else qty
         else -> 0
+    }
+
+    /** Stock value held, or reserved by an order that hasn't filled yet. Halves once T1 is booked. */
+    val exposure: Double get() = when (state) {
+        PaperState.OPEN -> openQty * (fillPrice ?: entry)
+        PaperState.PENDING -> maxValue ?: (planQty * max(entry, placedPrice))
+        else -> 0.0
     }
 
     /** Rupees lost if the stop is hit after a fill at the planned entry — what sizing aimed for. */
@@ -107,6 +118,7 @@ data class PaperTrade(
         put("signal", signal ?: JSONObject.NULL)
         put("liveFill", liveFill); put("sim", sim)
         put("rules", rules); put("planQty", planQty)
+        put("sizedQty", sizedQty); putN("maxValue", maxValue)
     }
 
     companion object {
@@ -120,6 +132,17 @@ data class PaperTrade(
             val byRisk = floor(risk / perShare)
             val byValue = floor(MAX_POSITION_VALUE / entry)
             return max(1.0, min(byRisk, byValue)).toInt()
+        }
+
+        /**
+         * Fits an order of [qty] shares at [price] into [room] rupees of unused
+         * exposure: the full order if it fits, fewer shares if at least half of
+         * it does, else 0 (skip it: flat brokerage eats a small position's profit).
+         */
+        fun fitToRoom(qty: Int, price: Double, room: Double): Int {
+            if (qty <= 0 || !(price > 0) || !(room > 0)) return 0
+            val fits = floor(room / price + 1e-6).coerceAtMost(qty.toDouble()).toInt()
+            return if (fits > 0 && fits * 2L >= qty) fits else 0
         }
 
         private fun JSONObject.putD(k: String, v: Double) = put(k, if (v.isFinite()) v else 0.0)
@@ -144,6 +167,8 @@ data class PaperTrade(
             sim = j.optInt("sim", 1),
             rules = j.optInt("rules", 1),
             planQty = j.optInt("planQty", j.getInt("qty")),
+            sizedQty = j.optInt("sizedQty", j.optInt("planQty", j.getInt("qty"))),
+            maxValue = if (j.has("maxValue")) j.optD("maxValue") else null,
         )
 
         fun listToJson(list: List<PaperTrade>): JSONArray = JSONArray().apply { list.forEach { put(it.toJson()) } }

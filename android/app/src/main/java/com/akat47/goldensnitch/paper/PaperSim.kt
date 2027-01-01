@@ -22,7 +22,8 @@ import kotlin.math.min
  *    (or its open if it gapped through). Unfilled at 14:45: expired.
  *  - Entry rules 2 ([RULES], from app 1.9): a fill already past the stop or T2
  *    is skipped, and a fill further from the stop than planned buys fewer
- *    shares, so the loss at the stop stays at the planned risk.
+ *    shares, so the loss at the stop stays at the planned risk. It also never
+ *    uses more than the order's share of the total-exposure cap.
  *  - Exits: half at T1, then the stop moves to the fill price; the rest at T2,
  *    the stop, or the 15:15 square-off. A candle that touches both the stop
  *    and a target counts as the stop (we can't tell which came first).
@@ -51,7 +52,7 @@ object PaperSim {
         if (toStop <= 0 || pastT2) return t.copy(state = PaperState.EXPIRED, exitMs = atMs, exitReason = "SKIPPED")
         // The tiny allowance stops floating point from dropping a share when the fill equals the plan.
         val byRisk = floor(t.plannedRisk / toStop + 1e-6).toInt()
-        val byValue = floor(PaperTrade.MAX_POSITION_VALUE / price).toInt()
+        val byValue = floor(min(PaperTrade.MAX_POSITION_VALUE, t.maxValue ?: Double.MAX_VALUE) / price + 1e-6).toInt()
         return open.copy(qty = minOf(t.planQty, byRisk, byValue).coerceAtLeast(1))
     }
 

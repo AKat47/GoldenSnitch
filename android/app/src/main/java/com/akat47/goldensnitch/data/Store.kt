@@ -34,6 +34,8 @@ data class Settings(
     val paperRisk: Int = 1000,
     /** Paper trades open at the same time; 0 = no limit. */
     val paperMaxOpen: Int = 5,
+    /** Rupees of stock all open paper trades may hold together; 0 = no limit. */
+    val paperMaxExposure: Int = 500_000,
 )
 
 /** A signal's trade plan over the day. */
@@ -147,6 +149,7 @@ class Store private constructor(private val context: Context) {
         paperTrading = prefs.getBoolean("paperTrading", true),
         paperRisk = prefs.getInt("paperRisk", 1000),
         paperMaxOpen = prefs.getInt("paperMaxOpen", 5),
+        paperMaxExposure = prefs.getInt("paperMaxExposure", 500_000),
         liveMode = prefs.getBoolean("liveMode", false),
     )
 
@@ -163,6 +166,7 @@ class Store private constructor(private val context: Context) {
             .putBoolean("paperTrading", s.paperTrading)
             .putInt("paperRisk", s.paperRisk)
             .putInt("paperMaxOpen", s.paperMaxOpen)
+            .putInt("paperMaxExposure", s.paperMaxExposure)
             .putBoolean("liveMode", s.liveMode)
             .apply()
         _settings.value = s
