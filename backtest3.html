@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script>(function(){var t=localStorage.getItem('gc_theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
 <script>/* auth guard */(function(){var t=localStorage.getItem('gc_auth'),e=+(localStorage.getItem('gc_auth_exp')||0);if(!t||Date.now()>=e){location.replace('/login.html');return;}addEventListener('DOMContentLoaded',function(){var b=document.querySelector('.sb-bottom');if(b){var x=document.createElement('button');x.className='sb-toggle';x.title='Logout';x.textContent='⎋ Logout';x.onclick=function(){localStorage.removeItem('gc_auth');localStorage.removeItem('gc_auth_exp');localStorage.removeItem('gc_auth_user');location.replace('/login.html');};b.appendChild(x);}});})();</script>
+<script src="/auth-fetch.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 :root{
@@ -469,6 +470,8 @@ body.sb-collapsed .main{margin-left:52px!important;}
 </main>
 
 <script>
+// Escape text from APIs / the shared cache before it goes into innerHTML
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 // ── State ────────────────────────────
 let allResults   = [];
 let activeFilter = 'all';
@@ -820,8 +823,8 @@ function renderTable() {
       ? `<span class="exit-badge sl">▼ Stop-Loss</span>`
       : `<span class="exit-badge open">◎ Open</span>`;
     return `<tr>
-      <td><span class="sym">${r.symbol}</span></td>
-      <td class="name-cell" title="${r.name}">${r.name}</td>
+      <td><span class="sym">${esc(r.symbol)}</span></td>
+      <td class="name-cell" title="${esc(r.name)}">${esc(r.name)}</td>
       <td class="date-cell">${fmtD(r.entryDate)}</td>
       <td class="price-cell">₹${fmt(r.entryPrice)}</td>
       <td>${isOpen?`<span style="color:var(--txt3)">today</span>`:`<span class="date-cell">${fmtD(r.exitDate)}</span>`}</td>

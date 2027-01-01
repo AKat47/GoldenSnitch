@@ -3,6 +3,24 @@ const https = require('https');
 const { EventEmitter } = require('events');
 const Module = require('module');
 const path = require('path');
+const crypto = require('crypto');
+
+// API functions verify the /api/login session token (api/_auth.js).
+// Tests sign their own tokens with this secret unless a test overrides it.
+process.env.AUTH_SECRET = process.env.AUTH_SECRET || 'test-auth-secret';
+
+// A token in the same format /api/login issues (body.sig, HMAC-SHA256)
+function signTestToken(payload = {}, secret = process.env.AUTH_SECRET) {
+  const full = { u: 'admin', r: 'admin', exp: Date.now() + 3600e3, ...payload };
+  const body = Buffer.from(JSON.stringify(full)).toString('base64url');
+  const sig  = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+// Add a valid `Authorization: Bearer` header to a fake request
+function authed(req, token = signTestToken()) {
+  return { ...req, headers: { ...(req.headers || {}), authorization: `Bearer ${token}` } };
+}
 
 // Safety net: any real outbound HTTPS request from code under test fails.
 // mockHttps() swaps this out per test and restores it afterwards.
@@ -107,4 +125,4 @@ function goldenCrossCloses(down = 220, up = 120, start = 300, low = 150, high = 
   return out;
 }
 
-module.exports = { mockRes, mockHttps, installFakeMongo, freshRequire, yahooChart, goldenCrossCloses };
+module.exports = { signTestToken, authed, mockRes, mockHttps, installFakeMongo, freshRequire, yahooChart, goldenCrossCloses };

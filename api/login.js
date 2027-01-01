@@ -46,18 +46,18 @@ function signToken(payload, secret) {
 }
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST')    return res.status(405).json({ ok: false, error: 'POST only' });
 
   const secret = process.env.AUTH_SECRET;
   if (!secret) return res.status(200).json({ ok: false, error: 'AUTH_SECRET env var not set on server' });
 
-  const body     = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-  const username = (body.username || '').trim().toLowerCase();
-  const password = body.password || '';
+  let body;
+  try { body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {}); }
+  catch { return res.status(400).json({ ok: false, error: 'Invalid JSON body' }); }
+  // Strings only — an object here (e.g. { "$ne": "" }) must never reach the Mongo query
+  const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
   if (!username || !password)
     return res.status(200).json({ ok: false, error: 'Username and password required' });
 
@@ -79,7 +79,9 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({ ok: true, token, username: user.username, role: user.role || 'admin', exp });
   } catch (e) {
-    return res.status(200).json({ ok: false, error: 'Login failed: ' + e.message });
+    // Keep driver / connection details out of the response (this endpoint is public)
+    console.error('login failed:', e);
+    return res.status(200).json({ ok: false, error: 'Login failed — please try again later' });
   }
 };
 

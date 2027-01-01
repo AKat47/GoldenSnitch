@@ -1,12 +1,13 @@
 // api/data.js — Fetch 400 days of daily OHLC
 // Source priority: Angel One SmartAPI → Yahoo Finance (15-min delay fallback)
-// GET /api/data?symbol=RELIANCE[&angelKey=...&angelClient=...]
+// GET /api/data?symbol=RELIANCE   or   POST { symbol, angelKey, angelClient }  (signed-in session required)
 //
 // Angel One env vars (set in Vercel): ANGEL_PASSWORD, ANGEL_TOTP_SECRET
-// Angel One query params (from browser): angelKey, angelClient
+// Angel One API key / client code come from the browser in the POST body only
 
 const https  = require('https');
 const crypto = require('crypto');
+const { requireAuth } = require('./_auth');
 
 // ── HTTP helpers ───────────────────────────────────────────
 function httpsGet(url) {
@@ -245,10 +246,8 @@ async function fetchYahooCandles(sym) {
 // or POST /api/data { symbol, angelKey, angelClient } (Angel One + Yahoo fallback)
 // Credentials MUST come via POST body — never URL params (they get logged by servers/CDN)
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   // Support both GET (symbol in query, no creds) and POST (all in body)
   const body        = req.method === 'POST'

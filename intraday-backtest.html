@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script>(function(){var t=localStorage.getItem('gc_theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
 <script>/* auth guard */(function(){var t=localStorage.getItem('gc_auth'),e=+(localStorage.getItem('gc_auth_exp')||0);if(!t||Date.now()>=e){location.replace('/login.html');return;}addEventListener('DOMContentLoaded',function(){var b=document.querySelector('.sb-bottom');if(b){var x=document.createElement('button');x.className='sb-toggle';x.title='Logout';x.textContent='⎋ Logout';x.onclick=function(){localStorage.removeItem('gc_auth');localStorage.removeItem('gc_auth_exp');localStorage.removeItem('gc_auth_user');location.replace('/login.html');};b.appendChild(x);}});})();</script>
+<script src="/auth-fetch.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 :root{
@@ -397,6 +398,8 @@ body.sb-collapsed .main{margin-left:52px!important;}
 </main>
 
 <script>
+// Escape text from APIs / the shared cache before it goes into innerHTML
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 // ── Theme ─────────────────────────────
 function applyTheme(t){document.documentElement.setAttribute('data-theme',t);localStorage.setItem('gc_theme',t);document.querySelectorAll('.theme-btn').forEach(b=>b.classList.toggle('active',b.dataset.t===t));}
 document.querySelectorAll('.theme-btn').forEach(b=>b.onclick=()=>applyTheme(b.dataset.t));
@@ -648,7 +651,7 @@ function renderTrades(){
     const win=t.pnlPct>0;
     const ec=EXIT_CLS[t.exitReason]||'time';
     return`<tr class="${win?'win-row':'loss-row'}">
-      <td><span class="sym-cell">${t.sym}</span></td>
+      <td><span class="sym-cell">${esc(t.sym)}</span></td>
       <td class="mono" style="color:var(--txt2)">${t.date}</td>
       <td class="mono">${t.entryTime||'—'}</td>
       <td class="mono">${t.exitTime||'—'}</td>
@@ -682,8 +685,8 @@ function renderStocks(){
     const wr=s.trades?(s.wins/s.trades*100).toFixed(0)+'%':'—';
     const avg=(s.totalPnl/s.trades).toFixed(2);
     return`<tr>
-      <td><span class="sym-cell">${s.sym}</span></td>
-      <td style="color:var(--txt2);max-width:180px;overflow:hidden;text-overflow:ellipsis">${s.name}</td>
+      <td><span class="sym-cell">${esc(s.sym)}</span></td>
+      <td style="color:var(--txt2);max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</td>
       <td class="mono">${s.trades}</td>
       <td class="mono" style="color:var(--green)">${s.wins}</td>
       <td class="mono" style="color:${s.wins/s.trades>=0.5?'var(--green)':'var(--red)'}">${wr}</td>

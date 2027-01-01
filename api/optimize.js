@@ -20,6 +20,7 @@
 
 const https = require('https');
 const { sma, adx, avgVolume, fetchNiftyMap, niftyPriceAt, threeMonthReturn } = require('./_indicators');
+const { requireAuth } = require('./_auth');
 
 function httpsGet(url) {
   return new Promise((resolve, reject) => {
@@ -183,17 +184,18 @@ function finalise(totals) {
   return combos;
 }
 
+function toList(v, d) { return Array.isArray(v) ? v : d; }
+
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
 
   const symbols  = (body?.symbols  || []).slice(0, 150);
-  const tpValues = (body?.tpValues || [5, 10, 15, 20, 25, 30]).map(Number).filter(v => v > 0 && v <= 200);
-  const slValues = (body?.slValues || [3, 5, 7, 10, 15]).map(Number).filter(v => v > 0 && v <= 100);
+  // At most 50 values each, so one request can't ask for an unbounded number of combos
+  const tpValues = toList(body?.tpValues, [5, 10, 15, 20, 25, 30]).map(Number).filter(v => v > 0 && v <= 200).slice(0, 50);
+  const slValues = toList(body?.slValues, [3, 5, 7, 10, 15]).map(Number).filter(v => v > 0 && v <= 100).slice(0, 50);
 
   const rules = {
     requireADX:    !!body?.requireADX,

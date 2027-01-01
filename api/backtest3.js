@@ -3,6 +3,7 @@
 
 const https = require('https');
 const { sma, adx, avgVolume, fetchNiftyMap, niftyPriceAt, threeMonthReturn } = require('./_indicators');
+const { requireAuth } = require('./_auth');
 
 function httpsGet(url) {
   return new Promise((resolve, reject) => {
@@ -130,10 +131,8 @@ async function backtestSymbol(sym, tpPct, slPct, rules, niftyMap) {
 }
 
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   const body    = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
   const symbols = (body?.symbols || []).slice(0, 150);

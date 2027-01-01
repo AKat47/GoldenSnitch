@@ -16,6 +16,7 @@
 const https   = require('https');
 const angel   = require('./_angel');
 const candles = require('./_candles');
+const { requireAuth } = require('./_auth');
 
 // ── HTTP ──────────────────────────────────────────────────
 function httpsGet(url) {
@@ -424,10 +425,8 @@ async function scanSymbol(sym, prevClose, avgDailyVol, niftyData, cfg, preRows) 
 
 // ── Handler ───────────────────────────────────────────────
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   const body         = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
   const symbols      = (body?.symbols      || []).slice(0, 150);
